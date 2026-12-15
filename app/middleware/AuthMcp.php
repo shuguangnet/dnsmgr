@@ -4,12 +4,28 @@ declare (strict_types=1);
 
 namespace app\middleware;
 
+use app\lib\mcp\AuditLogger;
 use think\facade\Db;
 
 class AuthMcp
 {
     public function handle($request, \Closure $next)
     {
+        if (config_get('mcp_enable', '1') == '0') {
+            AuditLogger::record([
+                'uid' => 0,
+                'method' => 'disabled',
+                'is_write' => 0,
+                'status' => 0,
+                'response' => 'MCP 接口已被管理员关闭',
+            ]);
+            return json([
+                'jsonrpc' => '2.0',
+                'id' => null,
+                'error' => ['code' => -32000, 'message' => 'MCP 接口已被管理员关闭'],
+            ])->code(403);
+        }
+
         $auth = trim((string)$request->header('authorization', ''));
         if (stripos($auth, 'Bearer ') !== 0) {
             return $this->deny('缺少认证信息，请使用 Authorization: Bearer <uid>:<apikey>');
@@ -23,13 +39,13 @@ class AuthMcp
 
         $user = Db::name('user')->where('id', intval($uid))->find();
         if (!$user || empty($user['apikey']) || !hash_equals((string)$user['apikey'], $apikey)) {
-            return $this->deny('用户不存在或API密钥错误');
+            return $this->deny('用户不存在或API密钥错误', intval($uid));
         }
         if ($user['status'] == 0) {
-            return $this->deny('该用户已被封禁');
+            return $this->deny('该用户已被封禁', intval($uid), $user['username'] ?? null);
         }
         if ($user['is_api'] == 0) {
-            return $this->deny('该用户未开启API权限');
+            return $this->deny('该用户未开启API权限', intval($uid), $user['username'] ?? null);
         }
 
         $user['type'] = 'user';
@@ -44,8 +60,16 @@ class AuthMcp
         return $next($request);
     }
 
-    private function deny($msg)
+    private function deny($msg, int $uid = 0, ?string $username = null)
     {
+        AuditLogger::record([
+            'uid' => $uid,
+            'username' => $username,
+            'method' => 'auth_failed',
+            'is_write' => 0,
+            'status' => 0,
+            'response' => $msg,
+        ]);
         return json([
             'jsonrpc' => '2.0',
             'id' => null,

@@ -41,6 +41,56 @@ class ToolRegistry
         return isset($this->tools[$name]);
     }
 
+    public function isReadOnlyTool(string $name): bool
+    {
+        if (!isset($this->tools[$name])) {
+            return false;
+        }
+        return !empty($this->tools[$name]['readOnly']) && empty($this->tools[$name]['destructive']);
+    }
+
+    public function resolveActionName(string $name, array $args): ?string
+    {
+        if (!isset($this->tools[$name])) {
+            return null;
+        }
+        $actions = $this->tools[$name]['actions'] ?? [];
+        $actionName = $args['action'] ?? null;
+        if ($actionName === null && count($actions) === 1) {
+            $actionName = array_key_first($actions);
+        }
+        return is_string($actionName) ? $actionName : null;
+    }
+
+    /**
+     * 获取当前用户可见的工具摘要列表（供后台管理页面展示）
+     */
+    public function getToolSummaryList(): array
+    {
+        $list = [];
+        foreach ($this->tools as $tool) {
+            $actions = $this->availableActions($tool);
+            if (empty($actions)) continue;
+            $actionItems = [];
+            foreach ($actions as $key => $action) {
+                $actionItems[] = [
+                    'name' => $key,
+                    'desc' => $action['desc'] ?? '',
+                    'level' => $action['level'] ?? 2,
+                ];
+            }
+            $list[] = [
+                'name' => $tool['name'],
+                'title' => $tool['title'] ?? $tool['name'],
+                'description' => $tool['description'] ?? '',
+                'readOnly' => !empty($tool['readOnly']),
+                'destructive' => !empty($tool['destructive']),
+                'actions' => $actionItems,
+            ];
+        }
+        return $list;
+    }
+
     public function listTools(): array
     {
         $list = [];

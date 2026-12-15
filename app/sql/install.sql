@@ -275,3 +275,26 @@ CREATE TABLE `dnsmgr_domain_category` (
   PRIMARY KEY (`id`),
   KEY `sort` (`sort`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+DROP TABLE IF EXISTS `dnsmgr_mcp_log`;
+CREATE TABLE `dnsmgr_mcp_log` (
+  `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
+  `uid` int(11) unsigned NOT NULL DEFAULT 0,
+  `username` varchar(64) DEFAULT NULL,
+  `ip` varchar(45) DEFAULT NULL,
+  `method` varchar(40) NOT NULL,
+  `tool` varchar(64) DEFAULT NULL,
+  `action` varchar(64) DEFAULT NULL,
+  `is_write` tinyint(1) NOT NULL DEFAULT 0,
+  `status` tinyint(1) NOT NULL DEFAULT 1,
+  `duration` int(11) unsigned NOT NULL DEFAULT 0,
+  `request` text DEFAULT NULL,
+  `response` text DEFAULT NULL,
+  `addtime` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `uid` (`uid`),
+  KEY `tool` (`tool`),
+  KEY `status` (`status`),
+  KEY `is_write` (`is_write`),
+  KEY `addtime` (`addtime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

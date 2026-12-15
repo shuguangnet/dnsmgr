@@ -184,6 +184,21 @@
           <li class="{:checkIfActive('user')}">
             <a href="/user"><i class="fa fa-user fa-fw"></i> <span>用户管理</span></a>
           </li>{/if}
+          {if request()->user['type'] eq 'user'}
+          <li class="treeview {:checkIfActive('mcpconfig,mcpaudit')}">
+            <a href="javascript:;">
+              <i class="fa fa-plug fa-fw"></i>
+              <span>MCP接口</span>
+              <span class="pull-right-container">
+                <i class="fa fa-angle-left pull-right"></i>
+              </span>
+            </a>
+            <ul class="treeview-menu">
+              <li class="{:checkIfActive('mcpconfig')}"><a href="/mcp/config"><i class="fa fa-circle-o"></i> 接入与工具</a></li>
+              <li class="{:checkIfActive('mcpaudit')}"><a href="/mcp/audit"><i class="fa fa-circle-o"></i> 审计日志</a></li>
+            </ul>
+          </li>
+          {/if}
           <li class="{:checkIfActive('log')}">
             <a href="/log"><i class="fa fa-list fa-fw"></i> <span>操作日志</span></a>
           </li>

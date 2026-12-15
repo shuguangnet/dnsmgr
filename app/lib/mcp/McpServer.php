@@ -52,11 +52,23 @@ class McpServer
         $isNotification = !array_key_exists('id', $message);
         $id = $message['id'] ?? null;
         $params = isset($message['params']) && is_array($message['params']) ? $message['params'] : [];
+        $startTime = microtime(true);
 
         try {
             switch ($message['method']) {
                 case 'initialize':
                     $result = $this->initialize($params);
+                    AuditLogger::record([
+                        'method' => 'initialize',
+                        'is_write' => 0,
+                        'status' => 1,
+                        'duration' => $this->elapsedMs($startTime),
+                        'request' => [
+                            'protocolVersion' => $params['protocolVersion'] ?? '',
+                            'clientInfo' => $params['clientInfo'] ?? null,
+                        ],
+                        'response' => 'connected (' . ($result['protocolVersion'] ?? '') . ')',
+                    ]);
                     break;
                 case 'ping':
                     $result = new \stdClass();
@@ -67,16 +79,72 @@ class McpServer
                 case 'tools/call':
                     $name = $params['name'] ?? null;
                     if (!is_string($name) || $name === '') {
+                        AuditLogger::record([
+                            'method' => 'tools/call',
+                            'is_write' => 0,
+                            'status' => 0,
+                            'duration' => $this->elapsedMs($startTime),
+                            'request' => $params,
+                            'response' => 'Invalid params: name is required',
+                        ]);
                         return $isNotification ? null : $this->error($id, -32602, 'Invalid params: name is required');
                     }
                     $arguments = $params['arguments'] ?? [];
                     if (!is_array($arguments)) {
+                        AuditLogger::record([
+                            'method' => 'tools/call',
+                            'tool' => $name,
+                            'is_write' => 0,
+                            'status' => 0,
+                            'duration' => $this->elapsedMs($startTime),
+                            'request' => $params,
+                            'response' => 'Invalid params: arguments must be an object',
+                        ]);
                         return $isNotification ? null : $this->error($id, -32602, 'Invalid params: arguments must be an object');
                     }
                     if (!$this->registry->has($name)) {
+                        AuditLogger::record([
+                            'method' => 'tools/call',
+                            'tool' => $name,
+                            'is_write' => 0,
+                            'status' => 0,
+                            'duration' => $this->elapsedMs($startTime),
+                            'request' => $arguments,
+                            'response' => 'Unknown tool: ' . $name,
+                        ]);
                         return $isNotification ? null : $this->error($id, -32602, 'Unknown tool: ' . $name);
                     }
+
+                    $actionName = $this->registry->resolveActionName($name, $arguments);
+                    $isWrite = !$this->registry->isReadOnlyTool($name);
+
+                    if ($isWrite && config_get('mcp_readonly', '0') == '1') {
+                        $result = ControllerInvoker::result(['code' => -1, 'msg' => 'MCP 当前已开启全局只读保护，禁止执行写操作'], true);
+                        AuditLogger::record([
+                            'method' => 'tools/call',
+                            'tool' => $name,
+                            'action' => $actionName,
+                            'is_write' => 1,
+                            'status' => 0,
+                            'duration' => $this->elapsedMs($startTime),
+                            'request' => $arguments,
+                            'response' => 'MCP 全局只读保护已拦截写操作',
+                        ]);
+                        break;
+                    }
+
                     $result = $this->registry->call($name, $arguments);
+                    $isErr = !empty($result['isError']);
+                    AuditLogger::record([
+                        'method' => 'tools/call',
+                        'tool' => $name,
+                        'action' => $actionName,
+                        'is_write' => $isWrite ? 1 : 0,
+                        'status' => $isErr ? 0 : 1,
+                        'duration' => $this->elapsedMs($startTime),
+                        'request' => $arguments,
+                        'response' => $this->summarizeToolResult($result),
+                    ]);
                     break;
                 default:
                     if ($isNotification) {
@@ -85,6 +153,15 @@ class McpServer
                     return $this->error($id, -32601, 'Method not found: ' . $message['method']);
             }
         } catch (\Throwable $e) {
+            AuditLogger::record([
+                'method' => (string)$message['method'],
+                'tool' => is_string($params['name'] ?? null) ? $params['name'] : null,
+                'is_write' => 0,
+                'status' => 0,
+                'duration' => $this->elapsedMs($startTime),
+                'request' => $params,
+                'response' => 'Internal error: ' . $e->getMessage(),
+            ]);
             return $isNotification ? null : $this->error($id, -32603, 'Internal error: ' . $e->getMessage());
         }
 
@@ -92,6 +169,25 @@ class McpServer
             return null;
         }
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result];
+    }
+
+    private function elapsedMs(float $startTime): int
+    {
+        return max(0, (int)round((microtime(true) - $startTime) * 1000));
+    }
+
+    private function summarizeToolResult(array $result)
+    {
+        if (isset($result['structuredContent'])) {
+            $content = $result['structuredContent'];
+            if (is_array($content)) {
+                return $content;
+            }
+            if ($content instanceof \stdClass) {
+                return [];
+            }
+        }
+        return $result['content'][0]['text'] ?? '';
     }
 
     private function initialize(array $params)

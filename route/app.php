@@ -166,6 +166,14 @@ Route::group(function () {
     Route::get('/schedule/stask/:action', 'schedule/staskform');
     Route::get('/schedule/stask', 'schedule/stask');
 
+    Route::get('/mcp/config', 'mcp/mcpconfig');
+    Route::post('/mcp/setting', 'mcp/mcp_setting');
+    Route::post('/mcp/test', 'mcp/mcp_test');
+    Route::get('/mcp/skill', 'mcp/mcp_skill');
+    Route::get('/mcp/audit', 'mcp/mcpaudit');
+    Route::post('/mcp/audit/data', 'mcp/mcp_audit_data');
+    Route::post('/mcp/audit/clean', 'mcp/mcp_audit_clean');
+
     Route::get('/system/loginset', 'system/loginset');
     Route::get('/system/noticeset', 'system/noticeset');
     Route::get('/system/proxyset', 'system/proxyset');
