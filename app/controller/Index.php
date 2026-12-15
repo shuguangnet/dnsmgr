@@ -194,6 +194,43 @@ class Index extends BaseController
         }
     }
 
+    public function quick_search()
+    {
+        if (!checkPermission(1)) return json(['code' => -1, 'data' => ['domains' => [], 'accounts' => []]]);
+        $kw = trim((string)input('post.kw', ''));
+        $isAdmin = intval($this->request->user['level'] ?? 0) === 2;
+
+        $domainQuery = Db::name('domain')->alias('A')
+            ->leftJoin('account B', 'A.aid = B.id')
+            ->field('A.id,A.name,A.remark,B.type');
+        if (!$isAdmin) {
+            $domainQuery->where('A.is_hide', 0)->where('A.name', 'in', $this->request->user['permission'] ?? []);
+        }
+        if ($kw !== '') {
+            $domainQuery->whereLike('A.name|A.remark', '%' . $kw . '%');
+        }
+        $domains = $domainQuery->order('A.id', 'desc')->limit(10)->select()->toArray();
+        foreach ($domains as &$d) {
+            $d['typename'] = \app\lib\DnsHelper::$dns_config[$d['type']]['name'] ?? ($d['type'] ?: '未知');
+            $d['url'] = '/record/' . $d['id'];
+        }
+
+        $accounts = [];
+        if ($isAdmin) {
+            $accQuery = Db::name('account')->field('id,type,name,remark');
+            if ($kw !== '') {
+                $accQuery->whereLike('name|remark|type', '%' . $kw . '%');
+            }
+            $accounts = $accQuery->order('id', 'desc')->limit(6)->select()->toArray();
+            foreach ($accounts as &$a) {
+                $a['typename'] = \app\lib\DnsHelper::$dns_config[$a['type']]['name'] ?? ($a['type'] ?: '未知');
+                $a['url'] = '/account?kw=' . rawurlencode((string)$a['name']);
+            }
+        }
+
+        return json(['code' => 0, 'data' => ['domains' => $domains, 'accounts' => $accounts]]);
+    }
+
     public function test()
     {
 

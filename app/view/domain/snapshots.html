@@ -1,0 +1,196 @@
+{extend name="common/layout" /}
+{block name="title"}解析快照与回滚 - {$domainName}{/block}
+{block name="main"}
+<div class="modern-page-header">
+  <div>
+    <h2 class="modern-page-title">
+      <i class="fa fa-history text-primary"></i>
+      解析快照与一键回滚
+      <span class="label label-primary">{$domainName}</span>
+    </h2>
+    <p class="modern-page-subtitle">每次修改、删除、批量变更及 MCP 写入前均会自动拍摄快照，支持与线上记录实时 Diff 对比并一键回滚。</p>
+  </div>
+  <div class="modern-page-actions">
+    <button type="button" class="btn btn-primary" onclick="createSnapshot()"><i class="fa fa-camera fa-fw"></i> 立即拍摄快照</button>
+    <a href="/record/{$domainId}" class="btn btn-default"><i class="fa fa-arrow-left fa-fw"></i> 返回解析管理</a>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-xs-12">
+    <div class="panel panel-default panel-intro">
+      <div class="panel-body">
+        <div id="searchToolbar" class="form-inline">
+          <button type="button" class="btn btn-default" onclick="searchRefresh()"><i class="fa fa-refresh fa-fw"></i> 刷新列表</button>
+        </div>
+        <table id="listTable"></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="diffModal" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+        <h4 class="modal-title"><i class="fa fa-code-fork fa-fw text-primary"></i> 快照差异预览 <span class="label label-default" id="diffSnapLabel"></span></h4>
+      </div>
+      <div class="modal-body" id="diffModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmRollback" onclick="executeRollback()"><i class="fa fa-undo fa-fw"></i> 确认回滚到此快照</button>
+      </div>
+    </div>
+  </div>
+</div>
+{/block}
+
+{block name="script"}
+<script src="/static/js/layer/layer.js"></script>
+<script src="/static/js/bootstrap-table-1.21.4.min.js"></script>
+<script src="/static/js/bootstrap-table-page-jump-to-1.21.4.min.js"></script>
+<script src="/static/js/custom.js?v=1006"></script>
+<script>
+var domainId = {$domainId};
+var currentDiffSnapId = 0;
+
+function esc(s){
+  if (s === null || typeof s === 'undefined') return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function createSnapshot() {
+  layer.prompt({title: '输入快照备注（可留空）', formType: 0, value: ''}, function(val, idx){
+    layer.close(idx);
+    var ii = layer.load(2, {shade:[0.1,'#fff']});
+    $.post('/record/snapshots/create/' + domainId, {remark: val}, function(res){
+      layer.close(ii);
+      if (res.code == 0) {
+        layer.msg(res.msg || '快照已保存', {icon: 1});
+        searchRefresh();
+      } else {
+        layer.alert(res.msg || '拍摄失败', {icon: 2});
+      }
+    }, 'json').fail(function(){ layer.close(ii); layer.msg('服务器错误'); });
+  });
+}
+
+function previewDiff(id) {
+  currentDiffSnapId = id;
+  var ii = layer.load(2, {shade:[0.1,'#fff']});
+  $.post('/record/snapshots/diff/' + domainId, {sid: id}, function(res){
+    layer.close(ii);
+    if (res.code != 0) {
+      layer.alert(res.msg || '对比失败', {icon: 2});
+      return;
+    }
+    var snap = res.data.snapshot;
+    var d = res.data.diff;
+    $('#diffSnapLabel').text('#' + snap.id + ' · ' + snap.addtime);
+
+    var html = '<div class="alert alert-info" style="margin-bottom:12px;">' +
+      '快照共 <b>' + d.target_count + '</b> 条，当前线上 <b>' + d.current_count + '</b> 条：' +
+      '将恢复 <span class="label label-success">+' + d.to_add.length + '</span> 条，' +
+      '将删除 <span class="label label-danger">-' + d.to_delete.length + '</span> 条，' +
+      '保持不变 <b>' + d.unchanged_count + '</b> 条。（回滚前系统会自动备份当前线上记录）' +
+      '</div>';
+
+    if (d.to_add.length === 0 && d.to_delete.length === 0) {
+      html += '<div class="text-center text-muted" style="padding:24px;"><i class="fa fa-check-circle fa-2x text-success"></i><p style="margin-top:8px;">当前线上记录与该快照完全一致，无需回滚。</p></div>';
+      $('#btnConfirmRollback').prop('disabled', true);
+    } else {
+      $('#btnConfirmRollback').prop('disabled', false);
+      if (d.to_add.length > 0) {
+        html += '<h5><span class="label label-success">回滚将恢复 / 新增（' + d.to_add.length + '）</span></h5>';
+        html += '<div class="table-responsive"><table class="table table-condensed table-bordered"><thead><tr><th>主机记录</th><th>类型</th><th>记录值</th><th>线路</th><th>TTL</th></tr></thead><tbody>';
+        d.to_add.forEach(function(r){
+          html += '<tr style="background:#f0fdf4;"><td><code>' + esc(r.Name) + '</code></td><td>' + esc(r.Type) + '</td><td style="word-break:break-all;">' + esc(r.Value) + '</td><td>' + esc(r.Line) + '</td><td>' + esc(r.TTL) + '</td></tr>';
+        });
+        html += '</tbody></table></div>';
+      }
+      if (d.to_delete.length > 0) {
+        html += '<h5 style="margin-top:12px;"><span class="label label-danger">回滚将删除多余记录（' + d.to_delete.length + '）</span></h5>';
+        html += '<div class="table-responsive"><table class="table table-condensed table-bordered"><thead><tr><th>主机记录</th><th>类型</th><th>记录值</th><th>线路</th><th>TTL</th></tr></thead><tbody>';
+        d.to_delete.forEach(function(r){
+          html += '<tr style="background:#fef2f2;"><td><code>' + esc(r.Name) + '</code></td><td>' + esc(r.Type) + '</td><td style="word-break:break-all;">' + esc(r.Value) + '</td><td>' + esc(r.Line) + '</td><td>' + esc(r.TTL) + '</td></tr>';
+        });
+        html += '</tbody></table></div>';
+      }
+    }
+    $('#diffModalBody').html(html);
+    $('#diffModal').modal('show');
+  }, 'json').fail(function(){ layer.close(ii); layer.msg('服务器错误'); });
+}
+
+function executeRollback() {
+  if (!currentDiffSnapId) return;
+  layer.confirm('确定立即回滚到此快照？系统会先自动备份当前线上解析记录。', {icon: 3, title: '确认回滚'}, function(idx){
+    layer.close(idx);
+    var ii = layer.load(2, {shade:[0.1,'#fff']});
+    $.post('/record/snapshots/rollback/' + domainId, {sid: currentDiffSnapId}, function(res){
+      layer.close(ii);
+      if (res.code == 0) {
+        $('#diffModal').modal('hide');
+        var msg = res.msg;
+        if (res.data && res.data.errors && res.data.errors.length > 0) {
+          msg += '<br><small>' + res.data.errors.map(esc).join('<br>') + '</small>';
+        }
+        layer.alert(msg, {icon: 1});
+        searchRefresh();
+      } else {
+        layer.alert(res.msg || '回滚失败', {icon: 2});
+      }
+    }, 'json').fail(function(){ layer.close(ii); layer.msg('服务器错误'); });
+  });
+}
+
+function deleteSnapshot(id) {
+  layer.confirm('确定删除该快照？', {icon: 3}, function(idx){
+    layer.close(idx);
+    $.post('/record/snapshots/delete/' + domainId, {sid: id}, function(res){
+      if (res.code == 0) {
+        layer.msg('已删除', {icon: 1});
+        searchRefresh();
+      } else {
+        layer.alert(res.msg || '删除失败', {icon: 2});
+      }
+    }, 'json');
+  });
+}
+
+$(document).ready(function(){
+  $('#listTable').bootstrapTable({
+    url: '/record/snapshots/data/' + domainId,
+    pageSize: 15,
+    classes: 'table table-striped table-hover',
+    columns: [
+      { field: 'id', title: 'ID', width: 70 },
+      { field: 'addtime', title: '快照时间', width: 160 },
+      {
+        field: 'source',
+        title: '来源',
+        width: 90,
+        formatter: function(v){
+          var map = {mcp: '<span class="label label-primary">MCP</span>', web: '<span class="label label-info">面板</span>', sync: '<span class="label label-warning">同步</span>', manual: '<span class="label label-success">手动</span>'};
+          return map[v] || '<span class="label label-default">' + esc(v) + '</span>';
+        }
+      },
+      { field: 'action', title: '触发动作', width: 150, escape: true },
+      { field: 'record_count', title: '记录数', width: 85, formatter: function(v){ return '<b>' + v + '</b> 条'; } },
+      { field: 'username', title: '操作人', width: 110, formatter: function(v, r){ return v ? esc(v) : (r.uid ? 'UID ' + r.uid : '-'); } },
+      { field: 'remark', title: '备注', escape: true },
+      {
+        field: 'op',
+        title: '操作',
+        width: 170,
+        formatter: function(v, r){
+          return '<button type="button" class="btn btn-xs btn-primary" onclick="previewDiff(' + r.id + ')"><i class="fa fa-code-fork"></i> 对比 / 回滚</button> ' +
+                 '<button type="button" class="btn btn-xs btn-danger" onclick="deleteSnapshot(' + r.id + ')"><i class="fa fa-trash"></i></button>';
+        }
+      }
+    ]
+  });
+});
+</script>
+{/block}

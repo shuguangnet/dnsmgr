@@ -6,7 +6,9 @@ use app\BaseController;
 use think\facade\Db;
 use think\facade\View;
 use think\facade\Cache;
+use app\lib\DbHelper;
 use app\lib\DnsHelper;
+use app\lib\RecordSnapshot;
 use app\service\ExpireNoticeService;
 use app\utils\DnsQueryUtils;
 use Exception;
@@ -258,6 +260,7 @@ class Domain extends BaseController
                 $row['icon'] = '';
             }
             $row['category_name'] = isset($categorys[$row['cid']]) ? $categorys[$row['cid']] : '';
+            $row['is_mcp_lock'] = intval($row['is_mcp_lock'] ?? 0);
             $list[] = $row;
         }
 
@@ -648,6 +651,7 @@ class Domain extends BaseController
             return json(['code' => -1, 'msg' => '当前DNS提供商不支持ALIAS记录']);
         }
 
+        RecordSnapshot::capture($drow, '修改解析前', null, $name . ' [' . $type . '] ' . $value);
         $dns = DnsHelper::getModel($drow['aid'], $drow['name'], $drow['thirdid']);
         $recordid = $dns->updateDomainRecord($recordid, $name, $type, $value, $line, $ttl, $mx, $weight, $remark);
         if ($recordid) {
@@ -688,6 +692,7 @@ class Domain extends BaseController
             return json(['code' => -1, 'msg' => '参数不能为空']);
         }
 
+        RecordSnapshot::capture($drow, '删除解析前', null, '记录ID:' . $recordid);
         $dns = DnsHelper::getModel($drow['aid'], $drow['name'], $drow['thirdid']);
         if ($dns->deleteDomainRecord($recordid)) {
             if ($recordinfo) {
@@ -808,6 +813,7 @@ class Domain extends BaseController
             }
             $msg = '成功暂停' . $success . '条解析记录';
         } else if ($action == 'delete') {
+            RecordSnapshot::capture($drow, '批量删除解析前', null, '共 ' . count($recordinfo) . ' 条');
             foreach ($recordinfo as $record) {
                 if ($dns->deleteDomainRecord($record['RecordId'])) {
                     if (is_array($record['Value'])) $record['Value'] = implode(',', $record['Value']);
@@ -864,6 +870,7 @@ class Domain extends BaseController
                 return json(['code' => -1, 'msg' => '参数不能为空']);
             }
 
+            RecordSnapshot::capture($drow, '批量修改解析值前', null, '共 ' . count($recordinfo) . ' 条');
             $dns = DnsHelper::getModel($drow['aid'], $drow['name'], $drow['thirdid']);
 
             $success = 0;
@@ -886,6 +893,7 @@ class Domain extends BaseController
                 return json(['code' => -1, 'msg' => '参数不能为空']);
             }
 
+            RecordSnapshot::capture($drow, '批量修改解析值前', null, '共 ' . count($recordinfo) . ' 条');
             $dns = DnsHelper::getModel($drow['aid'], $drow['name'], $drow['thirdid']);
 
             $success = 0;
@@ -936,6 +944,7 @@ class Domain extends BaseController
                 }
             }
 
+            RecordSnapshot::capture($drow, '批量修改解析值前', null, '共 ' . count($recordinfo) . ' 条');
             $dns = DnsHelper::getModel($drow['aid'], $drow['name'], $drow['thirdid']);
 
             $success = 0;
@@ -1495,23 +1504,74 @@ class Domain extends BaseController
             return json(['code' => -1, 'msg' => '该记录类型暂不支持检测']);
         }
 
-        $dns_records = DnsQueryUtils::get_dns_records($domain, $type);
-        if ($dns_records === false || empty($dns_records)) {
-            $dns_records = DnsQueryUtils::query_dns_doh($domain, $type);
+        $expected_value = strtolower(rtrim(trim((string)$value), '.'));
+
+        // 多节点并发全球/国内 DoH 生效探测
+        $multiNodes = DnsQueryUtils::query_multi_doh($domain, $type, 4);
+        $nodesOut = [];
+        $allActual = [];
+        $matchedNodeCount = 0;
+        $reachableNodeCount = 0;
+
+        foreach ($multiNodes as $node) {
+            $recsLower = array_map('strtolower', $node['records']);
+            $nodeStatus = 'error';
+            if ($node['ok']) {
+                $reachableNodeCount++;
+                if (empty($recsLower)) {
+                    $nodeStatus = 'not_found';
+                } elseif (self::recordValueMatches($expected_value, $recsLower)) {
+                    $nodeStatus = 'active';
+                    $matchedNodeCount++;
+                } else {
+                    $nodeStatus = 'mismatch';
+                }
+                foreach ($recsLower as $v) {
+                    $allActual[] = $v;
+                }
+            }
+            $nodesOut[] = [
+                'id' => $node['id'],
+                'name' => $node['name'],
+                'ip' => $node['ip'],
+                'region' => $node['region'],
+                'status' => $nodeStatus,
+                'latency_ms' => $node['latency_ms'],
+                'records' => $node['records'],
+                'error' => $node['error'],
+            ];
         }
 
-        if ($dns_records === false || empty($dns_records)) {
-            return json(['code' => 0, 'data' => ['status' => 'not_found', 'message' => '未查询到该解析记录', 'actual' => []]]);
+        // 若 DoH 全部不可达，回退本地 DNS 解析
+        $allActual = array_values(array_unique($allActual));
+        if ($reachableNodeCount === 0) {
+            $fallback = DnsQueryUtils::get_dns_records($domain, $type);
+            if (is_array($fallback)) {
+                $allActual = array_map('strtolower', $fallback);
+            }
         }
 
-        $dns_records = array_map('strtolower', $dns_records);
-        $expected_value = strtolower(rtrim(trim($value), '.'));
-
-        if (self::recordValueMatches($expected_value, $dns_records)) {
-            return json(['code' => 0, 'data' => ['status' => 'active', 'actual' => $dns_records]]);
-        } else {
-            return json(['code' => 0, 'data' => ['status' => 'mismatch', 'expected' => $expected_value, 'actual' => $dns_records]]);
+        if (empty($allActual)) {
+            return json(['code' => 0, 'data' => [
+                'status' => 'not_found',
+                'message' => '未查询到该解析记录',
+                'expected' => $expected_value,
+                'actual' => [],
+                'nodes' => $nodesOut,
+                'matched_nodes' => 0,
+                'total_nodes' => count($nodesOut),
+            ]]);
         }
+
+        $overallActive = ($matchedNodeCount > 0) || self::recordValueMatches($expected_value, $allActual);
+        return json(['code' => 0, 'data' => [
+            'status' => $overallActive ? 'active' : 'mismatch',
+            'expected' => $expected_value,
+            'actual' => $allActual,
+            'nodes' => $nodesOut,
+            'matched_nodes' => $matchedNodeCount,
+            'total_nodes' => count($nodesOut),
+        ]]);
     }
 
     private static function recordValueMatches($expected, $result)
@@ -1620,5 +1680,320 @@ class Domain extends BaseController
         if (empty($ids)) return json(['code' => -1, 'msg' => '请选择要操作的域名']);
         $count = Db::name('domain')->where('id', 'in', $ids)->update(['cid' => $cid]);
         return json(['code' => 0, 'msg' => '成功设置' . $count . '个域名的分类！']);
+    }
+
+    /**
+     * 切换域名 MCP 写保护锁（防止 AI 误改关键生产域名）
+     */
+    public function domain_mcp_lock()
+    {
+        if (!checkPermission(2)) return json(['code' => -1, 'msg' => '无权限']);
+        DbHelper::ensureColumn('domain', 'is_mcp_lock', "tinyint(1) NOT NULL DEFAULT '0'");
+
+        $id = input('post.id/d', 0);
+        $lock = input('post.is_mcp_lock/d', 0) ? 1 : 0;
+        $drow = Db::name('domain')->where('id', $id)->find();
+        if (!$drow) return json(['code' => -1, 'msg' => '域名不存在']);
+
+        Db::name('domain')->where('id', $id)->update(['is_mcp_lock' => $lock]);
+        $this->add_log($drow['name'], $lock ? '开启MCP写保护' : '关闭MCP写保护', $drow['name']);
+        return json(['code' => 0, 'msg' => $lock ? '已开启 MCP 写保护锁，AI 将无法修改此域名' : '已解除 MCP 写保护锁']);
+    }
+
+    /**
+     * 检测域名权威 NS 一致性（对比真实 NS 与当前绑定服务商）
+     */
+    public function ns_check()
+    {
+        $id = input('post.id/d', 0);
+        $drow = Db::name('domain')->alias('A')
+            ->join('account B', 'A.aid = B.id')
+            ->where('A.id', $id)
+            ->field('A.*,B.type')
+            ->find();
+        if (!$drow) return json(['code' => -1, 'msg' => '域名不存在']);
+        if (!checkPermission(0, $drow['name'])) return json(['code' => -1, 'msg' => '无权限']);
+
+        $detect = DnsQueryUtils::detect_ns_provider($drow['name']);
+        $expectedType = (string)$drow['type'];
+        $expectedName = DnsHelper::$dns_config[$expectedType]['name'] ?? $expectedType;
+        $detectedType = $detect['detected_type'];
+
+        $matched = false;
+        if ($detectedType !== null && strcasecmp($detectedType, $expectedType) === 0) {
+            $matched = true;
+        } elseif ($expectedType === 'aliyunesa' && $detectedType === 'aliyun') {
+            $matched = true;
+        } elseif ($expectedType === 'tencenteo' && $detectedType === 'dnspod') {
+            $matched = true;
+        }
+
+        return json([
+            'code' => 0,
+            'data' => [
+                'domain' => $drow['name'],
+                'expected_type' => $expectedType,
+                'expected_name' => $expectedName,
+                'detected_type' => $detectedType,
+                'detected_name' => $detect['detected_name'],
+                'ns' => $detect['ns'],
+                'matched' => $matched,
+            ],
+        ]);
+    }
+
+    /* ---------- 解析快照与一键回滚 ---------- */
+
+    public function record_snapshots()
+    {
+        $id = input('param.id/d');
+        $drow = Db::name('domain')->where('id', $id)->find();
+        if (!$drow) return $this->alert('error', '域名不存在');
+        if (!checkPermission(0, $drow['name'])) return $this->alert('error', '无权限');
+        RecordSnapshot::ensureTable();
+
+        View::assign('domainId', $id);
+        View::assign('domainName', $drow['name']);
+        return view('domain/snapshots');
+    }
+
+    public function record_snapshots_data()
+    {
+        $id = input('param.id/d');
+        $drow = Db::name('domain')->where('id', $id)->find();
+        if (!$drow || !checkPermission(0, $drow['name']) || !RecordSnapshot::ensureTable()) {
+            return json(['total' => 0, 'rows' => []]);
+        }
+        $offset = max(0, input('post.offset/d', 0));
+        $limit = input('post.limit/d', 15);
+        if ($limit <= 0 || $limit > 100) $limit = 15;
+
+        $select = Db::name('record_snapshot')->where('did', $id);
+        $total = $select->count();
+        $rows = $select->withoutField('records')->order('id', 'desc')->limit($offset, $limit)->select();
+        return json(['total' => $total, 'rows' => $rows]);
+    }
+
+    public function record_snapshots_create()
+    {
+        $id = input('param.id/d');
+        $drow = Db::name('domain')->where('id', $id)->find();
+        if (!$drow) return json(['code' => -1, 'msg' => '域名不存在']);
+        if (!checkPermission(0, $drow['name'])) return json(['code' => -1, 'msg' => '无权限']);
+
+        $remark = input('post.remark', '', 'trim');
+        $sid = RecordSnapshot::capture($drow, '手动拍摄快照', !empty(request()->isApi) ? 'mcp' : 'manual', $remark !== '' ? $remark : null);
+        if ($sid) {
+            return json(['code' => 0, 'msg' => '快照拍摄成功（#' . $sid . '）', 'data' => ['id' => $sid]]);
+        }
+        return json(['code' => -1, 'msg' => '快照拍摄失败，请确认域名解析记录可正常拉取']);
+    }
+
+    public function record_snapshots_diff()
+    {
+        $id = input('param.id/d');
+        $sid = input('post.sid/d', 0);
+        $drow = Db::name('domain')->where('id', $id)->find();
+        if (!$drow) return json(['code' => -1, 'msg' => '域名不存在']);
+        if (!checkPermission(0, $drow['name'])) return json(['code' => -1, 'msg' => '无权限']);
+        return json(RecordSnapshot::rollback($drow, $sid, true));
+    }
+
+    public function record_snapshots_rollback()
+    {
+        $id = input('param.id/d');
+        $sid = input('post.sid/d', 0);
+        $drow = Db::name('domain')->where('id', $id)->find();
+        if (!$drow) return json(['code' => -1, 'msg' => '域名不存在']);
+        if (!checkPermission(0, $drow['name'])) return json(['code' => -1, 'msg' => '无权限']);
+
+        $res = RecordSnapshot::rollback($drow, $sid, false);
+        if ($res['code'] == 0) {
+            $this->add_log($drow['name'], '回滚解析快照', '快照 #' . $sid . '：' . ($res['msg'] ?? ''));
+        }
+        return json($res);
+    }
+
+    public function record_snapshots_delete()
+    {
+        $id = input('param.id/d');
+        $sid = input('post.sid/d', 0);
+        $drow = Db::name('domain')->where('id', $id)->find();
+        if (!$drow) return json(['code' => -1, 'msg' => '域名不存在']);
+        if (!checkPermission(0, $drow['name'])) return json(['code' => -1, 'msg' => '无权限']);
+
+        if (RecordSnapshot::ensureTable()) {
+            Db::name('record_snapshot')->where('id', $sid)->where('did', $id)->delete();
+        }
+        return json(['code' => 0, 'msg' => '删除成功']);
+    }
+
+    /* ---------- 跨平台域名记录一键同步 / 迁移 ---------- */
+
+    public function record_sync()
+    {
+        $id = input('param.id/d');
+        $drow = Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id')->where('A.id', $id)->field('A.*,B.type')->find();
+        if (!$drow) return $this->alert('error', '域名不存在');
+        if (!checkPermission(0, $drow['name'])) return $this->alert('error', '无权限');
+
+        $query = Db::name('domain')->alias('A')
+            ->join('account B', 'A.aid = B.id')
+            ->where('A.id', '<>', $id)
+            ->field('A.id,A.name,B.type');
+        if (request()->user['level'] == 1) {
+            $query->where('A.is_hide', 0)->where('A.name', 'in', request()->user['permission']);
+        }
+        $targets = $query->order('A.id', 'desc')->select()->toArray();
+        foreach ($targets as &$t) {
+            $t['typename'] = DnsHelper::$dns_config[$t['type']]['name'] ?? $t['type'];
+        }
+
+        View::assign('domainId', $id);
+        View::assign('domainName', $drow['name']);
+        View::assign('sourceProvider', DnsHelper::$dns_config[$drow['type']]['name'] ?? $drow['type']);
+        View::assign('targetDomains', $targets);
+        return view('domain/record_sync');
+    }
+
+    public function record_sync_preview()
+    {
+        return json($this->runZoneSync(true));
+    }
+
+    public function record_sync_execute()
+    {
+        return json($this->runZoneSync(false));
+    }
+
+    private function runZoneSync(bool $dryRun): array
+    {
+        $sourceId = input('param.id/d', 0);
+        $targetId = input('post.target_id/d', 0);
+        $mode = input('post.mode', 'merge', 'trim') === 'mirror' ? 'mirror' : 'merge';
+
+        if ($sourceId <= 0 || $targetId <= 0 || $sourceId === $targetId) {
+            return ['code' => -1, 'msg' => '请选择有效的目标域名'];
+        }
+
+        $src = Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id')->where('A.id', $sourceId)->field('A.*,B.type')->find();
+        $dst = Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id')->where('A.id', $targetId)->field('A.*,B.type')->find();
+        if (!$src || !$dst) return ['code' => -1, 'msg' => '源域名或目标域名不存在'];
+        if (!checkPermission(0, $src['name']) || !checkPermission(0, $dst['name'])) {
+            return ['code' => -1, 'msg' => '无权限操作所选域名'];
+        }
+
+        $srcRecords = RecordSnapshot::fetchAllRecords($src);
+        if ($srcRecords === false) return ['code' => -1, 'msg' => '拉取源域名解析记录失败'];
+        $dstRecords = RecordSnapshot::fetchAllRecords($dst);
+        if ($dstRecords === false) return ['code' => -1, 'msg' => '拉取目标域名解析记录失败'];
+
+        $dstType = (string)$dst['type'];
+        $dstCfg = DnsHelper::$dns_config[$dstType] ?? [];
+        $dstDefaultLine = DnsHelper::$line_name[$dstType]['DEF'] ?? 'default';
+
+        // 过滤目标平台不支持的记录类型，并规范化线路为目标默认线路
+        $eligibleSrc = [];
+        $skipped = [];
+        foreach ($srcRecords as $rec) {
+            if (!RecordSnapshot::isManageable($rec)) continue;
+            $t = strtoupper($rec['Type']);
+            if ($t === 'ALIAS' && !DnsHelper::supportsRecordType($dstType, 'ALIAS')) {
+                $skipped[] = array_merge($rec, ['reason' => '目标平台不支持 ALIAS']);
+                continue;
+            }
+            if (in_array($t, ['REDIRECT_URL', 'FORWARD_URL'], true) && empty($dstCfg['redirect'])) {
+                $skipped[] = array_merge($rec, ['reason' => '目标平台不支持 URL 转发']);
+                continue;
+            }
+            if ($dstType === 'dynadot' && in_array($t, ['CAA', 'NS', 'PTR', 'LOC', 'LUA'], true)) {
+                $skipped[] = array_merge($rec, ['reason' => 'Dynadot API 不支持该类型']);
+                continue;
+            }
+            if ($dstType === 'dynadot' && $t === 'SRV' && $rec['Name'] === '@') {
+                $skipped[] = array_merge($rec, ['reason' => 'Dynadot 仅支持子域 SRV']);
+                continue;
+            }
+            $rec['Line'] = $dstDefaultLine;
+            $eligibleSrc[] = $rec;
+        }
+
+        // 归一化目标记录的 Line 用于对比
+        $normalizedDst = [];
+        foreach ($dstRecords as $rec) {
+            if (!RecordSnapshot::isManageable($rec)) continue;
+            $cmp = $rec;
+            $cmp['Line'] = $dstDefaultLine;
+            $normalizedDst[] = $cmp;
+        }
+
+        $diff = RecordSnapshot::diff($eligibleSrc, $normalizedDst);
+        $toAdd = $diff['to_add'];
+        $toDelete = $mode === 'mirror' ? $diff['to_delete'] : [];
+
+        if ($dryRun) {
+            return [
+                'code' => 0,
+                'data' => [
+                    'source_count' => count($eligibleSrc),
+                    'target_count' => count($normalizedDst),
+                    'to_add' => $toAdd,
+                    'to_delete' => $toDelete,
+                    'skipped' => $skipped,
+                    'unchanged_count' => $diff['unchanged_count'],
+                ],
+            ];
+        }
+
+        if (empty($toAdd) && empty($toDelete)) {
+            return ['code' => 0, 'msg' => '目标域名已与源域名一致，无需同步', 'data' => ['added' => 0, 'deleted' => 0, 'failed' => 0, 'errors' => []]];
+        }
+
+        // 同步前自动给目标域名拍快照
+        RecordSnapshot::capture($dst, '跨平台同步前自动备份', 'sync', '从 ' . $src['name'] . ' 同步（' . $mode . '）', $dstRecords);
+
+        $dstDns = DnsHelper::getModel($dst['aid'], $dst['name'], $dst['thirdid']);
+        if (!$dstDns) return ['code' => -1, 'msg' => '目标 DNS 模块不存在'];
+        $minTtl = intval($dstDns->getMinTTL() ?: 60);
+
+        $added = 0;
+        $deleted = 0;
+        $failed = 0;
+        $errors = [];
+
+        foreach ($toDelete as $rec) {
+            if (empty($rec['RecordId'])) continue;
+            if ($dstDns->deleteDomainRecord($rec['RecordId'])) {
+                $deleted++;
+            } else {
+                $failed++;
+                $errors[] = '删除 ' . $rec['Name'] . ' [' . $rec['Type'] . '] 失败：' . $dstDns->getError();
+            }
+        }
+
+        foreach ($toAdd as $rec) {
+            $ttl = max($minTtl, intval($rec['TTL'] ?: 600));
+            $mx = $rec['MX'] !== null ? intval($rec['MX']) : 1;
+            $res = $dstDns->addDomainRecord($rec['Name'], $rec['Type'], $rec['Value'], $dstDefaultLine, $ttl, $mx, null, $rec['Remark'] ?? null);
+            if ($res) {
+                $added++;
+            } else {
+                $failed++;
+                $errors[] = '新增 ' . $rec['Name'] . ' [' . $rec['Type'] . '] ' . $rec['Value'] . ' 失败：' . $dstDns->getError();
+            }
+        }
+
+        $msg = "同步完成：新增 {$added} 条" . ($mode === 'mirror' ? "，删除 {$deleted} 条" : '') . ($failed > 0 ? "，失败 {$failed} 条" : '');
+        $this->add_log($dst['name'], '跨平台解析同步', '源域名:' . $src['name'] . ' ' . $msg);
+        return [
+            'code' => $failed > 0 && $added === 0 && $deleted === 0 ? -1 : 0,
+            'msg' => $msg,
+            'data' => [
+                'added' => $added,
+                'deleted' => $deleted,
+                'failed' => $failed,
+                'errors' => array_slice($errors, 0, 20),
+            ],
+        ];
     }
 }

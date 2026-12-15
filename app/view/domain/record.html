@@ -196,6 +196,8 @@ td{overflow: hidden;text-overflow: ellipsis;white-space: nowrap;max-width:360px;
 	<button type="button" class="btn btn-default dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">日志 <span class="caret"></span></button>
 	<ul class="dropdown-menu"><li><a href="/log?domain={$domainName}">本站日志</a></li>{if $dnsconfig.log}<li><a href="/record/log/{$domainId}">域名日志</a></li>{/if}</ul>
   </div>
+  <a href="/record/snapshots/{$domainId}" class="btn btn-default" title="查看变更快照与一键回滚"><i class="fa fa-history"></i> 快照回滚</a>
+  <a href="/record/sync/{$domainId}" class="btn btn-default" title="跨平台同步或迁移解析记录"><i class="fa fa-exchange"></i> 跨平台同步</a>
   <a href="javascript:advanceSearch()" class="btn"><i class="fa fa-angle-down"></i> 高级搜索</a>
 </div>
 <div id="searchbox2" style="display:none">
@@ -984,26 +986,46 @@ function checkRecord(recordid) {
 			layer.close(ii);
 			if(data.code == 0){
 				var result = data.data;
-				var title = result.status === 'active' ? '<font color="green"><i class="fa fa-check-circle"></i> 解析已生效</font>' : (result.status === 'not_found' ? '<font color="red"><i class="fa fa-times-circle"></i> 未查询到解析</font>' : '<font color="red"><i class="fa fa-times-circle"></i> 解析值不匹配</font>');
-				var content = '<div style="padding:0 10px;">';
-				content += '<p><strong>主机记录：</strong>' + htmlEscape(row.Name) + '</p>';
-				content += '<p><strong>记录类型：</strong>' + row.Type + '</p>';
-				content += '<p><strong>记录值：</strong>' + htmlEscape(row.Value) + '</p>';
-				content += '<hr style="margin:10px 0;">';
-				content += '<p><strong>检测结果：</strong>' + title + '</p>';
-				if(result.actual && result.actual.length > 0){
-					content += '<p><strong>实际解析值：</strong></p>';
-					content += '<ul style="max-height:150px;overflow-y:auto;">';
-					for(var i = 0; i < result.actual.length; i++){
-						content += '<li>' + htmlEscape(result.actual[i]) + '</li>';
+				var title = result.status === 'active'
+					? '<span class="label label-success"><i class="fa fa-check-circle"></i> 解析已生效</span>'
+					: (result.status === 'not_found'
+						? '<span class="label label-danger"><i class="fa fa-times-circle"></i> 未查询到解析</span>'
+						: '<span class="label label-warning"><i class="fa fa-exclamation-triangle"></i> 解析值不匹配</span>');
+				var content = '<div style="padding:4px 8px;">';
+				content += '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;font-size:13px;">';
+				content += '<span><strong>主机：</strong><code>' + htmlEscape(row.Name) + '</code></span>';
+				content += '<span><strong>类型：</strong><span class="label label-default">' + htmlEscape(row.Type) + '</span></span>';
+				content += '<span><strong>结果：</strong>' + title + '</span>';
+				if (result.total_nodes) {
+					content += '<span><strong>生效节点：</strong><b>' + (result.matched_nodes || 0) + ' / ' + result.total_nodes + '</b></span>';
+				}
+				content += '</div>';
+				content += '<p style="font-size:12.5px;color:#475569;word-break:break-all;margin-bottom:10px;"><strong>期望记录值：</strong>' + htmlEscape(Array.isArray(row.Value) ? row.Value.join(', ') : row.Value) + '</p>';
+				if (result.nodes && result.nodes.length > 0) {
+					content += '<table class="table table-condensed table-bordered" style="font-size:12.5px;margin-bottom:0;">';
+					content += '<thead><tr><th>探测节点</th><th>地区</th><th>状态</th><th>耗时</th><th>返回解析值</th></tr></thead><tbody>';
+					for (var i = 0; i < result.nodes.length; i++) {
+						var n = result.nodes[i];
+						var badge = n.status === 'active'
+							? '<span class="label label-success">已生效</span>'
+							: (n.status === 'mismatch'
+								? '<span class="label label-warning">不一致</span>'
+								: (n.status === 'not_found' ? '<span class="label label-default">未查到</span>' : '<span class="label label-danger">超时/错误</span>'));
+						var vals = (n.records && n.records.length > 0)
+							? n.records.map(htmlEscape).join('<br>')
+							: (n.error ? '<span class="text-danger">' + htmlEscape(n.error) + '</span>' : '<span class="text-muted">-</span>');
+						content += '<tr><td><b>' + htmlEscape(n.name) + '</b><br><small class="text-muted">' + htmlEscape(n.ip) + '</small></td><td>' + htmlEscape(n.region) + '</td><td>' + badge + '</td><td>' + (n.latency_ms || 0) + ' ms</td><td style="word-break:break-all;">' + vals + '</td></tr>';
+					}
+					content += '</tbody></table>';
+				} else if (result.actual && result.actual.length > 0) {
+					content += '<p><strong>实际解析值：</strong></p><ul style="max-height:150px;overflow-y:auto;">';
+					for (var j = 0; j < result.actual.length; j++) {
+						content += '<li>' + htmlEscape(result.actual[j]) + '</li>';
 					}
 					content += '</ul>';
 				}
-				if(result.expected){
-					content += '<p><strong>期望解析值：</strong>' + htmlEscape(result.expected) + '</p>';
-				}
 				content += '</div>';
-				layer.alert(content, {title: 'DNS解析检测', area: ['450px'], shadeClose: true});
+				layer.alert(content, {title: '多节点 DNS 全球生效探测', area: ['640px'], shadeClose: true});
 			}else{
 				layer.alert(data.msg, {icon: 2});
 			}

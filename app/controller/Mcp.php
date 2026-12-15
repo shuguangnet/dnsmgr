@@ -5,6 +5,7 @@ namespace app\controller;
 use app\BaseController;
 use app\lib\mcp\AuditLogger;
 use app\lib\mcp\McpServer;
+use app\lib\mcp\TokenManager;
 use app\lib\mcp\ToolRegistry;
 use think\facade\Cache;
 use think\facade\Db;
@@ -76,6 +77,8 @@ class Mcp extends BaseController
         View::assign('mcpEnable', config_get('mcp_enable', '1'));
         View::assign('mcpReadonly', config_get('mcp_readonly', '0'));
         View::assign('mcpAuditRead', config_get('mcp_audit_read', '1'));
+        View::assign('mcpAlertWrite', config_get('mcp_alert_write', '0'));
+        View::assign('mcpAlertFail', config_get('mcp_alert_fail', '0'));
         View::assign('skillContent', $this->buildLightSkillMarkdown($mcpUrl));
         return view('mcp/mcpconfig');
     }
@@ -90,13 +93,102 @@ class Mcp extends BaseController
         $mcpEnable = input('post.mcp_enable/d', 1) ? '1' : '0';
         $mcpReadonly = input('post.mcp_readonly/d', 0) ? '1' : '0';
         $mcpAuditRead = input('post.mcp_audit_read/d', 1) ? '1' : '0';
+        $mcpAlertWrite = input('post.mcp_alert_write/d', 0) ? '1' : '0';
+        $mcpAlertFail = input('post.mcp_alert_fail/d', 0) ? '1' : '0';
 
         config_set('mcp_enable', $mcpEnable);
         config_set('mcp_readonly', $mcpReadonly);
         config_set('mcp_audit_read', $mcpAuditRead);
+        config_set('mcp_alert_write', $mcpAlertWrite);
+        config_set('mcp_alert_fail', $mcpAlertFail);
         Cache::delete('configs');
 
         return json(['code' => 0, 'msg' => 'MCP 设置保存成功！']);
+    }
+
+    /**
+     * 独立 MCP Token 管理页
+     */
+    public function mcptokens()
+    {
+        if (!checkPermission(1)) return $this->alert('error', '无权限');
+        TokenManager::ensureTable();
+        $isAdmin = intval($this->request->user['level'] ?? 0) === 2;
+        $registry = new ToolRegistry();
+        $tools = $registry->getToolSummaryList();
+        $users = $isAdmin ? Db::name('user')->field('id,username,level,status')->order('id', 'asc')->select()->toArray() : [];
+
+        View::assign('isAdmin', $isAdmin);
+        View::assign('tools', $tools);
+        View::assign('users', $users);
+        View::assign('mcpUrl', $this->request->root(true) . '/mcp');
+        return view('mcp/mcptokens');
+    }
+
+    public function mcp_token_data()
+    {
+        if (!checkPermission(1)) return json(['total' => 0, 'rows' => []]);
+        if (!TokenManager::ensureTable()) return json(['total' => 0, 'rows' => []]);
+
+        $isAdmin = intval($this->request->user['level'] ?? 0) === 2;
+        $offset = max(0, input('post.offset/d', 0));
+        $limit = input('post.limit/d', 20);
+        if ($limit <= 0 || $limit > 200) $limit = 20;
+
+        $select = Db::name('mcp_token')->alias('A')
+            ->leftJoin('user B', 'A.uid = B.id')
+            ->field('A.id,A.uid,B.username,A.name,A.token_prefix,A.readonly,A.allowed_tools,A.ip_whitelist,A.expire_time,A.status,A.use_count,A.last_used_at,A.last_ip,A.addtime');
+        if (!$isAdmin) {
+            $select->where('A.uid', intval($this->request->user['id']));
+        }
+        $total = $select->count();
+        $rows = $select->order('A.id', 'desc')->limit($offset, $limit)->select()->toArray();
+        foreach ($rows as &$r) {
+            $r['allowed_tools_list'] = !empty($r['allowed_tools']) ? (json_decode((string)$r['allowed_tools'], true) ?: []) : [];
+        }
+        return json(['total' => $total, 'rows' => $rows]);
+    }
+
+    public function mcp_token_op()
+    {
+        if (!checkPermission(1)) return json(['code' => -1, 'msg' => '无权限']);
+        if (!TokenManager::ensureTable()) return json(['code' => -1, 'msg' => 'Token 表初始化失败']);
+
+        $isAdmin = intval($this->request->user['level'] ?? 0) === 2;
+        $currentUid = intval($this->request->user['id']);
+        $act = input('post.act', '', 'trim');
+
+        if ($act === 'add') {
+            $uid = $isAdmin ? input('post.uid/d', $currentUid) : $currentUid;
+            if ($uid <= 0) $uid = $currentUid;
+            $res = TokenManager::create($uid, [
+                'name' => input('post.name', '', 'trim'),
+                'readonly' => input('post.readonly/d', 0),
+                'allowed_tools' => input('post.allowed_tools/a', []),
+                'ip_whitelist' => input('post.ip_whitelist', '', 'trim'),
+                'expire_time' => input('post.expire_time', '', 'trim'),
+            ]);
+            return json($res);
+        }
+
+        $id = input('post.id/d', 0);
+        if ($id <= 0) return json(['code' => -1, 'msg' => '参数错误']);
+        $row = Db::name('mcp_token')->where('id', $id)->find();
+        if (!$row) return json(['code' => -1, 'msg' => 'Token 不存在']);
+        if (!$isAdmin && intval($row['uid']) !== $currentUid) {
+            return json(['code' => -1, 'msg' => '无权限操作他人的 Token']);
+        }
+
+        if ($act === 'status') {
+            $status = input('post.status/d', 0) ? 1 : 0;
+            Db::name('mcp_token')->where('id', $id)->update(['status' => $status]);
+            return json(['code' => 0, 'msg' => $status ? '已启用 Token' : '已禁用 Token']);
+        }
+        if ($act === 'del') {
+            Db::name('mcp_token')->where('id', $id)->delete();
+            return json(['code' => 0, 'msg' => '已吊销并删除 Token']);
+        }
+        return json(['code' => -1, 'msg' => '不支持的操作']);
     }
 
     /**

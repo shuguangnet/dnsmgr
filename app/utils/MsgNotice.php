@@ -158,6 +158,40 @@ class MsgNotice
         }
     }
 
+    /**
+     * MCP 写操作与异常/拦截实时告警推送（自动复用系统已配置的通知渠道）
+     */
+    public static function mcp_alert_send(string $title, string $htmlContent): void
+    {
+        $htmlContent .= '<br/><font color="grey">' . self::$sitename . '</font><br/><font color="grey">' . date('Y-m-d H:i:s') . '</font>';
+
+        if (config_get('notice_mail') == 1 || config_get('cert_notice_mail') == 1 || config_get('expire_notice_mail') == 1) {
+            $mailName = config_get('mail_recv') ?: config_get('mail_name');
+            if (!empty($mailName)) {
+                self::send_mail($mailName, $title, $htmlContent);
+            }
+        }
+        if (config_get('notice_wxtpl') == 1 || config_get('cert_notice_wxtpl') == 1 || config_get('expire_notice_wxtpl') == 1) {
+            $content = str_replace(['<br/>', '<b>', '</b>'], ["\n\n", '**', '**'], $htmlContent);
+            self::send_wechat_tplmsg($title, strip_tags($content));
+        }
+        if (config_get('notice_tgbot') == 1 || config_get('cert_notice_tgbot') == 1 || config_get('expire_notice_tgbot') == 1) {
+            $content = str_replace('<br/>', "\n", $htmlContent);
+            $content = '<strong>' . $title . "</strong>\n" . strip_tags($content);
+            self::send_telegram_bot($content);
+        }
+        if (config_get('notice_qqbot') == 1 || config_get('cert_notice_qqbot') == 1 || config_get('expire_notice_qqbot') == 1) {
+            self::send_qqbot($title, $htmlContent);
+        }
+        if (config_get('notice_webhook') == 1 || config_get('cert_notice_webhook') == 1 || config_get('expire_notice_webhook') == 1) {
+            $content = str_replace(['*', '<br/>', '<b>', '</b>'], ['\*', "\n", '**', '**'], $htmlContent);
+            self::send_webhook($title, $content);
+        }
+        if (config_get('notice_custom_webhook') == 1 || config_get('cert_notice_custom_webhook') == 1 || config_get('expire_notice_custom_webhook') == 1) {
+            self::send_custom_webhook($title, $htmlContent);
+        }
+    }
+
     public static function expire_notice_send($day, $list)
     {
         $mail_title = '您有'.count($list).'个域名即将在'.$day.'天后到期';

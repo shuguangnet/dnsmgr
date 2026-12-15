@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no">
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <title>{block name="title"}标题{/block}</title>
+  <script>(function(){try{var m=localStorage.getItem('dnsmgr_theme')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){}})();</script>
   <link href="/static/css/bootstrap-3.4.1.min.css" rel="stylesheet"/>
   <link href="/static/css/font-awesome-4.7.0.min.css" rel="stylesheet"/>
   <link href="/static/css/select2-4.0.13.min.css" rel="stylesheet"/>
@@ -13,7 +14,7 @@
   <link href="/static/css/skins/{$skin}.css" rel="stylesheet">
   <link href="/static/css/bootstrap-table.css?v=2" rel="stylesheet"/>
   {if file_exists(public_path() . 'static/css/custom.css')}
-  <link href="/static/css/custom.css?v=20261215" rel="stylesheet">
+  <link href="/static/css/custom.css?v=20261215b" rel="stylesheet">
   {/if}
   <script src="/static/js/jquery-3.7.1.min.js"></script>
   <!--[if lt IE 9]>
@@ -47,6 +48,18 @@
   
         <div class="navbar-custom-menu">
           <ul class="nav navbar-nav">
+            {if request()->user['type'] eq 'user'}
+            <li>
+              <a href="javascript:window.dnsmgrOpenCmd && window.dnsmgrOpenCmd()" title="全局快捷搜索 (Ctrl+K)" class="ui-nav-cmd-trigger">
+                <i class="fa fa-search fa-fw"></i><span class="hidden-xs" style="margin-left:4px;">搜索</span> <kbd class="hidden-xs ui-nav-kbd">Ctrl K</kbd>
+              </a>
+            </li>
+            {/if}
+            <li>
+              <a href="javascript:window.dnsmgrToggleTheme && window.dnsmgrToggleTheme()" id="ui-theme-toggle" title="切换浅色 / 深色模式">
+                <i class="fa fa-moon-o fa-fw"></i>
+              </a>
+            </li>
             <li>
               <a href="/" title="平台首页"><i class="fa fa-home fa-fw"></i></a>
             </li>
@@ -185,7 +198,7 @@
             <a href="/user"><i class="fa fa-user fa-fw"></i> <span>用户管理</span></a>
           </li>{/if}
           {if request()->user['type'] eq 'user'}
-          <li class="treeview {:checkIfActive('mcpconfig,mcpaudit')}">
+          <li class="treeview {:checkIfActive('mcpconfig,mcptokens,mcpaudit')}">
             <a href="javascript:;">
               <i class="fa fa-plug fa-fw"></i>
               <span>MCP接口</span>
@@ -195,6 +208,7 @@
             </a>
             <ul class="treeview-menu">
               <li class="{:checkIfActive('mcpconfig')}"><a href="/mcp/config"><i class="fa fa-circle-o"></i> 接入与工具</a></li>
+              <li class="{:checkIfActive('mcptokens')}"><a href="/mcp/tokens"><i class="fa fa-circle-o"></i> Token 管理</a></li>
               <li class="{:checkIfActive('mcpaudit')}"><a href="/mcp/audit"><i class="fa fa-circle-o"></i> 审计日志</a></li>
             </ul>
           </li>
@@ -258,7 +272,7 @@
 <script src="/static/js/bootstrap-3.4.1.min.js"></script>
 <script src="/static/js/fastclick-1.0.6.min.js"></script>
 <script src="/static/js/app.js"></script>
-<script src="/static/js/ui-modern.js?v=20261215"></script>
+<script src="/static/js/ui-modern.js?v=20261215b"></script>
 <script>
   document.addEventListener('pointerdown', function(e) {
     if (e.target.closest('table')) {

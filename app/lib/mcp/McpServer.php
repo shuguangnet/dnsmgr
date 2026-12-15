@@ -117,6 +117,25 @@ class McpServer
 
                     $actionName = $this->registry->resolveActionName($name, $arguments);
                     $isWrite = !$this->registry->isReadOnlyTool($name);
+                    $tokenPolicy = request()->mcpToken ?? null;
+
+                    if (!TokenManager::isToolVisible($tokenPolicy, $name, $isWrite)) {
+                        $denyMsg = !empty($tokenPolicy['readonly']) && $isWrite
+                            ? '当前 MCP Token 为只读模式，禁止执行写操作'
+                            : '当前 MCP Token 未授权调用工具：' . $name;
+                        $result = ControllerInvoker::result(['code' => -1, 'msg' => $denyMsg], true);
+                        AuditLogger::record([
+                            'method' => 'tools/call',
+                            'tool' => $name,
+                            'action' => $actionName,
+                            'is_write' => $isWrite ? 1 : 0,
+                            'status' => 0,
+                            'duration' => $this->elapsedMs($startTime),
+                            'request' => $arguments,
+                            'response' => $denyMsg,
+                        ]);
+                        break;
+                    }
 
                     if ($isWrite && config_get('mcp_readonly', '0') == '1') {
                         $result = ControllerInvoker::result(['code' => -1, 'msg' => 'MCP 当前已开启全局只读保护，禁止执行写操作'], true);
@@ -131,6 +150,25 @@ class McpServer
                             'response' => 'MCP 全局只读保护已拦截写操作',
                         ]);
                         break;
+                    }
+
+                    if ($isWrite) {
+                        $lockedDomain = $this->findLockedDomain($name, $arguments);
+                        if ($lockedDomain !== null) {
+                            $lockMsg = '域名 ' . $lockedDomain . ' 已开启 MCP 写保护锁，禁止通过 AI 修改';
+                            $result = ControllerInvoker::result(['code' => -1, 'msg' => $lockMsg], true);
+                            AuditLogger::record([
+                                'method' => 'tools/call',
+                                'tool' => $name,
+                                'action' => $actionName,
+                                'is_write' => 1,
+                                'status' => 0,
+                                'duration' => $this->elapsedMs($startTime),
+                                'request' => $arguments,
+                                'response' => $lockMsg,
+                            ]);
+                            break;
+                        }
                     }
 
                     $result = $this->registry->call($name, $arguments);
@@ -188,6 +226,54 @@ class McpServer
             }
         }
         return $result['content'][0]['text'] ?? '';
+    }
+
+    /**
+     * 检查目标写操作涉及的域名是否已开启 MCP 写保护锁
+     */
+    private function findLockedDomain(string $toolName, array $args): ?string
+    {
+        try {
+            \app\lib\DbHelper::ensureColumn('domain', 'is_mcp_lock', "tinyint(1) NOT NULL DEFAULT '0'");
+            $domainIds = [];
+            foreach (['domain_id', 'did', 'target_domain_id'] as $k) {
+                if (!empty($args[$k]) && is_numeric($args[$k])) {
+                    $domainIds[] = intval($args[$k]);
+                }
+            }
+            if ($toolName === 'domain_manage') {
+                if (!empty($args['id']) && is_numeric($args['id'])) {
+                    $domainIds[] = intval($args['id']);
+                }
+                if (!empty($args['ids']) && is_array($args['ids'])) {
+                    foreach ($args['ids'] as $id) {
+                        if (is_numeric($id)) $domainIds[] = intval($id);
+                    }
+                }
+            }
+            $domainIds = array_values(array_unique(array_filter($domainIds)));
+            if (!empty($domainIds)) {
+                $locked = \think\facade\Db::name('domain')
+                    ->whereIn('id', $domainIds)
+                    ->where('is_mcp_lock', 1)
+                    ->value('name');
+                if ($locked) {
+                    return (string)$locked;
+                }
+            }
+            if (!empty($args['domain']) && is_string($args['domain'])) {
+                $locked = \think\facade\Db::name('domain')
+                    ->where('name', trim($args['domain']))
+                    ->where('is_mcp_lock', 1)
+                    ->value('name');
+                if ($locked) {
+                    return (string)$locked;
+                }
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return null;
     }
 
     private function initialize(array $params)

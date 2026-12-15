@@ -192,6 +192,15 @@ return [
                 'desc' => '域名分类列表',
                 'call' => [Domain::class, 'category_list'],
             ],
+            'ns_check' => [
+                'desc' => '检测域名真实权威 NS 是否指向当前账户所属平台（id 必填）',
+                'level' => 1,
+                'call' => [Domain::class, 'ns_check'],
+                'before' => function ($args) {
+                    T::requireArgs($args, ['id']);
+                    return $args;
+                },
+            ],
         ],
     ],
     [

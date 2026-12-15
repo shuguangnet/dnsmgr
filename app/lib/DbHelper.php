@@ -41,6 +41,47 @@ class DbHelper
         return !empty($res);
     }
 
+    private static array $columnCache = [];
+
+    /**
+     * 判断数据表列是否存在，不存在则自动添加（兼容 MySQL / SQLite）
+     */
+    public static function ensureColumn(string $table, string $column, string $definition): bool
+    {
+        $cacheKey = $table . '.' . $column;
+        if (!empty(self::$columnCache[$cacheKey])) {
+            return true;
+        }
+        try {
+            $fullTable = self::prefix() . $table;
+            $exists = false;
+            if (self::isSqlite()) {
+                $cols = Db::query("PRAGMA table_info(`{$fullTable}`)");
+                foreach ($cols as $col) {
+                    if (strcasecmp((string)($col['name'] ?? ''), $column) === 0) {
+                        $exists = true;
+                        break;
+                    }
+                }
+            } else {
+                $cols = Db::query("SHOW COLUMNS FROM `{$fullTable}` LIKE '" . addslashes($column) . "'");
+                $exists = !empty($cols);
+            }
+
+            if (!$exists) {
+                $sql = "ALTER TABLE `{$fullTable}` ADD COLUMN `{$column}` {$definition}";
+                $statements = self::isSqlite() ? self::toSqlite($sql) : [$sql];
+                foreach ($statements as $stmt) {
+                    Db::execute($stmt);
+                }
+            }
+            self::$columnCache[$cacheKey] = true;
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     /**
      * 数据库版本信息
      */

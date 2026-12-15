@@ -174,6 +174,25 @@ class namesilo implements DnsInterface
         return false;
     }
 
+    /**
+     * 通过 NameSilo API 直连获取域名注册时间与到期时间
+     */
+    public function getDomainDates()
+    {
+        $data = $this->send_reuqest('getDomainInfo', ['domain' => $this->domain]);
+        if ($data && !empty($data['expires'])) {
+            $expTs = strtotime((string)$data['expires']);
+            $regTs = !empty($data['created']) ? strtotime((string)$data['created']) : false;
+            if ($expTs !== false) {
+                return [
+                    'regtime' => $regTs !== false ? date('Y-m-d H:i:s', $regTs) : null,
+                    'expiretime' => date('Y-m-d H:i:s', $expTs),
+                ];
+            }
+        }
+        return false;
+    }
+
     //获取域名最低TTL
     public function getMinTTL()
     {

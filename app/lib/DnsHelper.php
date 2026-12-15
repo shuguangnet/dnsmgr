@@ -903,6 +903,156 @@ class DnsHelper
             'add' => false,
             'sort' => false,
         ],
+        'porkbun' => [
+            'name' => 'Porkbun',
+            'icon' => 'porkbun.ico',
+            'note' => '需在 Porkbun 后台开启账户 API 及对应域名的 API Access',
+            'config' => [
+                'username' => [
+                    'name' => '账户名',
+                    'type' => 'input',
+                    'placeholder' => '自定义标识，用于区分多个账户',
+                    'required' => true,
+                ],
+                'apikey' => [
+                    'name' => 'API Key',
+                    'type' => 'input',
+                    'placeholder' => 'pk1_...',
+                    'required' => true,
+                ],
+                'secretapikey' => [
+                    'name' => 'Secret API Key',
+                    'type' => 'input',
+                    'placeholder' => 'sk1_...',
+                    'required' => true,
+                ],
+                'proxy' => [
+                    'name' => '使用代理服务器',
+                    'type' => 'radio',
+                    'options' => [
+                        '0' => '否',
+                        '1' => '是',
+                    ],
+                    'value' => '0'
+                ],
+            ],
+            'remark' => 2,
+            'status' => false,
+            'redirect' => false,
+            'log' => false,
+            'weight' => false,
+            'page' => true,
+            'add' => false,
+            'sort' => false,
+        ],
+        'bunny' => [
+            'name' => 'Bunny DNS',
+            'icon' => 'bunny.ico',
+            'note' => '请在 Bunny 控制台 Account → API 获取 Account API Key',
+            'config' => [
+                'username' => [
+                    'name' => '账户名',
+                    'type' => 'input',
+                    'placeholder' => '自定义标识，用于区分多个账户',
+                    'required' => true,
+                ],
+                'apikey' => [
+                    'name' => 'AccessKey',
+                    'type' => 'input',
+                    'placeholder' => 'Bunny API Key',
+                    'required' => true,
+                ],
+                'proxy' => [
+                    'name' => '使用代理服务器',
+                    'type' => 'radio',
+                    'options' => [
+                        '0' => '否',
+                        '1' => '是',
+                    ],
+                    'value' => '0'
+                ],
+            ],
+            'remark' => 2,
+            'status' => true,
+            'redirect' => true,
+            'log' => false,
+            'weight' => true,
+            'page' => true,
+            'add' => true,
+            'sort' => false,
+        ],
+        'hetzner' => [
+            'name' => 'Hetzner DNS',
+            'icon' => 'hetzner.ico',
+            'note' => '请在 Hetzner DNS Console 创建 API Token',
+            'config' => [
+                'username' => [
+                    'name' => '账户名',
+                    'type' => 'input',
+                    'placeholder' => '自定义标识，用于区分多个账户',
+                    'required' => true,
+                ],
+                'token' => [
+                    'name' => 'API Token',
+                    'type' => 'input',
+                    'placeholder' => 'Auth-API-Token',
+                    'required' => true,
+                ],
+                'proxy' => [
+                    'name' => '使用代理服务器',
+                    'type' => 'radio',
+                    'options' => [
+                        '0' => '否',
+                        '1' => '是',
+                    ],
+                    'value' => '0'
+                ],
+            ],
+            'remark' => 0,
+            'status' => false,
+            'redirect' => false,
+            'log' => false,
+            'weight' => false,
+            'page' => true,
+            'add' => true,
+            'sort' => false,
+        ],
+        'digitalocean' => [
+            'name' => 'DigitalOcean',
+            'icon' => 'digitalocean.svg',
+            'note' => '请在 DigitalOcean API 控制台创建具备读写权限的 Personal Access Token',
+            'config' => [
+                'username' => [
+                    'name' => '账户名',
+                    'type' => 'input',
+                    'placeholder' => '自定义标识，用于区分多个账户',
+                    'required' => true,
+                ],
+                'token' => [
+                    'name' => 'API Token',
+                    'type' => 'input',
+                    'placeholder' => 'dop_v1_...',
+                    'required' => true,
+                ],
+                'proxy' => [
+                    'name' => '使用代理服务器',
+                    'type' => 'radio',
+                    'options' => [
+                        '0' => '否',
+                        '1' => '是',
+                    ],
+                    'value' => '0'
+                ],
+            ],
+            'remark' => 0,
+            'status' => false,
+            'redirect' => false,
+            'log' => false,
+            'weight' => false,
+            'page' => true,
+            'add' => true,
+            'sort' => false,
+        ],
     ];
 
     public static $line_name = [
@@ -927,6 +1077,10 @@ class DnsHelper
         'dnsmgr' => ['DEF' => 'default'],
         'goedge' => ['DEF' => 'default'],
         'dynadot' => ['DEF' => 'default'],
+        'porkbun' => ['DEF' => 'default'],
+        'bunny' => ['DEF' => 'default'],
+        'hetzner' => ['DEF' => 'default'],
+        'digitalocean' => ['DEF' => 'default'],
     ];
 
     private static $record_type_support = [
@@ -934,6 +1088,8 @@ class DnsHelper
         'henet' => ['ALIAS'],
         'powerdns' => ['ALIAS'],
         'spaceship' => ['ALIAS'],
+        'porkbun' => ['ALIAS'],
+        'bunny' => ['ALIAS'],
     ];
 
     public static function supportsRecordType($dnstype, $type)

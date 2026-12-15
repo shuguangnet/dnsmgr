@@ -224,7 +224,11 @@ $(document).ready(function(){
 				title: '域名',
 				sortable: true,
 				formatter: function(value, row, index) {
-					return '<a href="/record/'+row.id+'" title="进入解析记录管理" onclick="loading()">'+value+'</a>';
+					var html = '<a href="/record/'+row.id+'" title="进入解析记录管理" onclick="loading()">'+value+'</a>';
+					if(row.is_mcp_lock == 1){
+						html += ' <span class="label label-warning" title="已开启 MCP 写保护锁（AI 不可修改）" data-toggle="tooltip" style="cursor:pointer;" onclick="toggleMcpLock('+row.id+', 0)"><i class="fa fa-lock"></i> 保护</span>';
+					}
+					return html;
 				}
 			},
 			{
@@ -328,7 +332,12 @@ $(document).ready(function(){
 				title: '操作',
 				formatter: function(value, row, index) {
 					var html = '<a href="/record/'+row.id+'" class="btn btn-success btn-xs" onclick="loading()">解析</a>';
+					html += ' <a href="javascript:checkDomainNs('+row.id+')" class="btn btn-default btn-xs" title="检测权威 NS 托管状态">NS</a>';
 					if(userLevel == '2'){
+						var lockNext = row.is_mcp_lock == 1 ? 0 : 1;
+						var lockCls = row.is_mcp_lock == 1 ? 'btn-warning' : 'btn-default';
+						var lockTip = row.is_mcp_lock == 1 ? '解除 MCP 写保护锁' : '开启 MCP 写保护锁';
+						html += ' <a href="javascript:toggleMcpLock('+row.id+','+lockNext+')" class="btn '+lockCls+' btn-xs" title="'+lockTip+'"><i class="fa fa-'+(row.is_mcp_lock==1?'lock':'unlock')+'"></i></a>';
 						html += ' <a href="javascript:editframe('+row.id+')" class="btn btn-info btn-xs">配置</a>';
 						html += ' <a href="javascript:delItem('+row.id+')" class="btn btn-danger btn-xs">删除</a>';
 					}
@@ -723,12 +732,51 @@ function updateDate(id){
 		success : function(data) {
 			layer.close(ii);
 			if(data.code == 0){
-				layer.msg('刷新成功', {icon: 1, time: 600});
+				var tip = data.source === 'api' ? '刷新成功（注册商 API 直连）' : '刷新成功';
+				layer.msg(tip, {icon: 1, time: 1000});
 				searchRefresh();
 			}else{
 				layer.alert(data.msg, {icon: 2});
 			}
 		}
+	});
+}
+function checkDomainNs(id){
+	var ii = layer.load(2);
+	$.post('/domain/nscheck', {id: id}, function(res){
+		layer.close(ii);
+		if(res.code != 0){
+			layer.alert(res.msg || '检测失败', {icon: 2});
+			return;
+		}
+		var d = res.data;
+		var statusHtml = d.matched
+			? '<span class="label label-success"><i class="fa fa-check-circle"></i> NS 与当前平台一致</span>'
+			: '<span class="label label-warning"><i class="fa fa-exclamation-triangle"></i> NS 未指向当前平台</span>';
+		var nsHtml = (d.ns && d.ns.length > 0)
+			? '<ul style="margin:6px 0 0;padding-left:18px;">' + d.ns.map(function(s){ return '<li><code>' + s + '</code></li>'; }).join('') + '</ul>'
+			: '<span class="text-muted">未查询到权威 NS</span>';
+		var html = '<div style="padding:4px 6px;line-height:1.8;">' +
+			'<p><b>域名：</b><code>' + d.domain + '</code></p>' +
+			'<p><b>当前账户平台：</b>' + d.expected_name + '</p>' +
+			'<p><b>实际权威托管：</b>' + d.detected_name + ' &nbsp;' + statusHtml + '</p>' +
+			'<p style="margin-bottom:2px;"><b>权威 NS 记录：</b></p>' + nsHtml +
+			'</div>';
+		layer.alert(html, {title: '权威 NS 一致性检测', area: ['500px'], shadeClose: true});
+	}, 'json').fail(function(){ layer.close(ii); layer.msg('服务器错误', {icon: 2}); });
+}
+function toggleMcpLock(id, lock){
+	var tip = lock == 1 ? '确定开启此域名的 MCP 写保护锁？开启后 AI 将无法通过 MCP 修改该域名或解析记录。' : '确定解除此域名的 MCP 写保护锁？';
+	layer.confirm(tip, {icon: 3, title: 'MCP 写保护锁'}, function(idx){
+		layer.close(idx);
+		$.post('/domain/mcplock', {id: id, is_mcp_lock: lock}, function(res){
+			if(res.code == 0){
+				layer.msg(res.msg, {icon: 1});
+				searchRefresh();
+			}else{
+				layer.alert(res.msg || '操作失败', {icon: 2});
+			}
+		}, 'json');
 	});
 }
 function loading(){

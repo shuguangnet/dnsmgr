@@ -1,0 +1,161 @@
+{extend name="common/layout" /}
+{block name="title"}跨平台解析同步/迁移 - {$domainName}{/block}
+{block name="main"}
+<div class="modern-page-header">
+  <div>
+    <h2 class="modern-page-title">
+      <i class="fa fa-exchange text-primary"></i>
+      跨平台解析同步 / 迁移
+      <span class="label label-primary">{$domainName}</span>
+    </h2>
+    <p class="modern-page-subtitle">将当前域名的全部解析记录一键同步到任意目标域名（跨 Cloudflare / 阿里云 / 腾讯云 / Dynadot 等），支持预览差异并在执行前自动为目标域名拍摄快照。</p>
+  </div>
+  <div class="modern-page-actions">
+    <a href="/record/{$domainId}" class="btn btn-default"><i class="fa fa-arrow-left fa-fw"></i> 返回解析管理</a>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-5">
+    <div class="panel panel-default">
+      <div class="panel-heading"><h3 class="panel-title"><i class="fa fa-sliders fa-fw text-primary"></i> 同步配置</h3></div>
+      <div class="panel-body">
+        <div class="form-group">
+          <label>源域名（只读拉取）</label>
+          <input type="text" class="form-control" value="{$domainName}（{$sourceProvider}）" readonly>
+        </div>
+        <div class="form-group">
+          <label>选择目标域名 <span class="text-danger">*</span></label>
+          <select class="form-control" id="targetDomainId">
+            <option value="">-- 请选择目标域名 --</option>
+            {volist name="targetDomains" id="d"}
+            <option value="{$d.id}">{$d.name}（{$d.typename} · ID:{$d.id}）</option>
+            {/volist}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>同步模式</label>
+          <select class="form-control" id="syncMode">
+            <option value="merge">增量同步（仅补充缺失记录，保留目标已有记录）</option>
+            <option value="mirror">镜像同步（补齐缺失并删除目标多余记录，与源域名一致）</option>
+          </select>
+        </div>
+        <div class="alert alert-info" style="font-size:12.5px;">
+          <i class="fa fa-info-circle fa-fw"></i> 自动跳过根域 <code>NS</code> / <code>SOA</code>；若目标平台不支持某些类型（如 URL 转发 / ALIAS / SRV），会在预览中明确标注跳过原因；执行前会自动给目标域名拍摄回滚快照。
+        </div>
+        <button type="button" class="btn btn-primary btn-block" onclick="previewSync()"><i class="fa fa-search fa-fw"></i> 预览同步差异</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-7">
+    <div class="panel panel-default">
+      <div class="panel-heading">
+        <h3 class="panel-title">
+          <i class="fa fa-code-fork fa-fw text-primary"></i> 差异预览
+          <button type="button" class="btn btn-xs btn-success pull-right" id="btnRunSync" style="display:none;margin-top:-3px;" onclick="executeSync()"><i class="fa fa-play fa-fw"></i> 确认执行同步</button>
+        </h3>
+      </div>
+      <div class="panel-body" id="syncPreviewArea">
+        <div class="text-center text-muted" style="padding:48px 10px;">
+          <i class="fa fa-exchange fa-3x" style="opacity:.25;"></i>
+          <p style="margin-top:12px;">请先在左侧选择目标域名和同步模式，点击「预览同步差异」。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{/block}
+
+{block name="script"}
+<script src="/static/js/layer/layer.js"></script>
+<script>
+var sourceId = {$domainId};
+var lastPreview = null;
+
+function esc(s){
+  if (s === null || typeof s === 'undefined') return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function previewSync() {
+  var targetId = $('#targetDomainId').val();
+  var mode = $('#syncMode').val();
+  if (!targetId) {
+    layer.msg('请先选择目标域名', {icon: 2});
+    return;
+  }
+  var ii = layer.load(2, {shade:[0.1,'#fff']});
+  $.post('/record/sync/preview/' + sourceId, {target_id: targetId, mode: mode}, function(res){
+    layer.close(ii);
+    if (res.code != 0) {
+      layer.alert(res.msg || '预览失败', {icon: 2});
+      return;
+    }
+    var d = res.data;
+    lastPreview = {target_id: targetId, mode: mode};
+    var html = '<div class="alert alert-info">' +
+      '源记录 <b>' + d.source_count + '</b> 条，目标现有 <b>' + d.target_count + '</b> 条：' +
+      '将新增 <span class="label label-success">+' + d.to_add.length + '</span> 条，' +
+      '将删除 <span class="label label-danger">-' + d.to_delete.length + '</span> 条，' +
+      '跳过 <span class="label label-warning">' + d.skipped.length + '</span> 条，' +
+      '已一致 <b>' + d.unchanged_count + '</b> 条。</div>';
+
+    if (d.to_add.length === 0 && d.to_delete.length === 0) {
+      html += '<div class="text-center text-muted" style="padding:20px;"><i class="fa fa-check-circle fa-2x text-success"></i><p style="margin-top:8px;">目标域名已与源域名一致，无需同步。</p></div>';
+      $('#btnRunSync').hide();
+    } else {
+      $('#btnRunSync').show();
+    }
+
+    if (d.to_add.length > 0) {
+      html += '<h5><span class="label label-success">将新增（' + d.to_add.length + '）</span></h5>';
+      html += '<div class="table-responsive"><table class="table table-condensed table-bordered"><thead><tr><th>主机</th><th>类型</th><th>记录值</th><th>TTL</th></tr></thead><tbody>';
+      d.to_add.forEach(function(r){
+        html += '<tr style="background:#f0fdf4;"><td><code>' + esc(r.Name) + '</code></td><td>' + esc(r.Type) + '</td><td style="word-break:break-all;">' + esc(r.Value) + '</td><td>' + esc(r.TTL) + '</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    if (d.to_delete.length > 0) {
+      html += '<h5 style="margin-top:10px;"><span class="label label-danger">镜像模式将删除（' + d.to_delete.length + '）</span></h5>';
+      html += '<div class="table-responsive"><table class="table table-condensed table-bordered"><thead><tr><th>主机</th><th>类型</th><th>记录值</th></tr></thead><tbody>';
+      d.to_delete.forEach(function(r){
+        html += '<tr style="background:#fef2f2;"><td><code>' + esc(r.Name) + '</code></td><td>' + esc(r.Type) + '</td><td style="word-break:break-all;">' + esc(r.Value) + '</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    if (d.skipped.length > 0) {
+      html += '<h5 style="margin-top:10px;"><span class="label label-warning">目标平台不支持，已跳过（' + d.skipped.length + '）</span></h5>';
+      html += '<ul style="font-size:12.5px;color:#64748b;">';
+      d.skipped.forEach(function(s){
+        html += '<li><code>' + esc(s.Name) + '</code> [' + esc(s.Type) + '] ' + esc(s.Value) + ' — ' + esc(s.reason) + '</li>';
+      });
+      html += '</ul>';
+    }
+
+    $('#syncPreviewArea').html(html);
+  }, 'json').fail(function(){ layer.close(ii); layer.msg('服务器错误'); });
+}
+
+function executeSync() {
+  if (!lastPreview) return;
+  layer.confirm('确认执行同步？系统将先为目标域名自动拍摄快照后再写入记录。', {icon: 3, title: '确认同步'}, function(idx){
+    layer.close(idx);
+    var ii = layer.load(2, {shade:[0.1,'#fff']});
+    $.post('/record/sync/execute/' + sourceId, lastPreview, function(res){
+      layer.close(ii);
+      if (res.code == 0) {
+        var msg = res.msg;
+        if (res.data && res.data.errors && res.data.errors.length > 0) {
+          msg += '<br><small>' + res.data.errors.map(esc).join('<br>') + '</small>';
+        }
+        layer.alert(msg, {icon: 1});
+        previewSync();
+      } else {
+        layer.alert(res.msg || '同步失败', {icon: 2});
+      }
+    }, 'json').fail(function(){ layer.close(ii); layer.msg('服务器错误'); });
+  });
+}
+</script>
+{/block}

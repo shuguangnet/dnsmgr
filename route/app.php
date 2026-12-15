@@ -36,6 +36,7 @@ Route::any('/mcp', 'mcp/handle')->completeMatch(true)->middleware(AuthMcp::class
 
 Route::group(function () {
     Route::any('/', 'index/index');
+    Route::post('/quicksearch', 'index/quick_search');
     Route::post('/changeskin', 'index/changeskin');
     Route::get('/cleancache', 'index/cleancache');
     Route::any('/setpwd', 'index/setpwd');
@@ -86,6 +87,8 @@ Route::group(function () {
 
     Route::any('/domain/expirenotice', 'domain/expire_notice');
     Route::post('/domain/updatedate', 'domain/update_date');
+    Route::post('/domain/nscheck', 'domain/ns_check');
+    Route::post('/domain/mcplock', 'domain/domain_mcp_lock');
     Route::post('/domain/data', 'domain/domain_data');
     Route::post('/domain/op', 'domain/domain_op');
     Route::post('/domain/list', 'domain/domain_list');
@@ -117,6 +120,15 @@ Route::group(function () {
     Route::any('/record/weight/:id', 'domain/weight');
     Route::any('/record/alias/:id', 'domain/alias');
     Route::get('/record/import/:id', 'domain/record_import');
+    Route::get('/record/snapshots/:id', 'domain/record_snapshots');
+    Route::post('/record/snapshots/data/:id', 'domain/record_snapshots_data');
+    Route::post('/record/snapshots/create/:id', 'domain/record_snapshots_create');
+    Route::post('/record/snapshots/diff/:id', 'domain/record_snapshots_diff');
+    Route::post('/record/snapshots/rollback/:id', 'domain/record_snapshots_rollback');
+    Route::post('/record/snapshots/delete/:id', 'domain/record_snapshots_delete');
+    Route::get('/record/sync/:id', 'domain/record_sync');
+    Route::post('/record/sync/preview/:id', 'domain/record_sync_preview');
+    Route::post('/record/sync/execute/:id', 'domain/record_sync_execute');
     Route::get('/record/search', 'domain/record_search');
     Route::get('/record/:id', 'domain/record');
     Route::get('/record/smartparse', 'domain/smartparse');
@@ -170,6 +182,9 @@ Route::group(function () {
     Route::post('/mcp/setting', 'mcp/mcp_setting');
     Route::post('/mcp/test', 'mcp/mcp_test');
     Route::get('/mcp/skill', 'mcp/mcp_skill');
+    Route::get('/mcp/tokens', 'mcp/mcptokens');
+    Route::post('/mcp/tokens/data', 'mcp/mcp_token_data');
+    Route::post('/mcp/tokens/op', 'mcp/mcp_token_op');
     Route::get('/mcp/audit', 'mcp/mcpaudit');
     Route::post('/mcp/audit/data', 'mcp/mcp_audit_data');
     Route::post('/mcp/audit/clean', 'mcp/mcp_audit_clean');

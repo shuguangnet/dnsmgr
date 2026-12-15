@@ -94,9 +94,14 @@ class ToolRegistry
     public function listTools(): array
     {
         $list = [];
+        $tokenPolicy = request()->mcpToken ?? null;
         foreach ($this->tools as $tool) {
             $actions = $this->availableActions($tool);
             if (empty($actions)) continue;
+            $isWrite = !$this->isReadOnlyTool($tool['name']);
+            if (!TokenManager::isToolVisible($tokenPolicy, $tool['name'], $isWrite)) {
+                continue;
+            }
             $list[] = $this->buildSchema($tool, $actions);
         }
         return $list;

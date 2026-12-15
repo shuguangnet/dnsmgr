@@ -212,4 +212,51 @@ return [
             ],
         ],
     ],
+    [
+        'name' => 'record_snapshot',
+        'title' => '解析快照与回滚',
+        'description' => '查看域名的解析变更快照、手动拍摄快照、对比快照与线上记录差异（diff）或回滚到指定快照。',
+        'destructive' => true,
+        'properties' => array_merge([
+            'domain_id' => T::int('域名ID'),
+            'sid' => T::int('快照ID（diff/rollback 必填）'),
+            'remark' => T::str('create：快照备注'),
+        ], T::paging()),
+        'required' => ['domain_id'],
+        'actions' => [
+            'list' => [
+                'desc' => '查询域名解析快照列表',
+                'level' => 1,
+                'call' => [Domain::class, 'record_snapshots_data'],
+                'route' => ['id' => '@domain_id'],
+                'defaults' => T::pagingDefaults(),
+            ],
+            'create' => [
+                'desc' => '为当前域名立即拍摄一份解析快照',
+                'level' => 1,
+                'call' => [Domain::class, 'record_snapshots_create'],
+                'route' => ['id' => '@domain_id'],
+            ],
+            'diff' => [
+                'desc' => '对比指定快照与当前线上解析的差异（sid 必填）',
+                'level' => 1,
+                'call' => [Domain::class, 'record_snapshots_diff'],
+                'route' => ['id' => '@domain_id'],
+                'before' => function ($args) {
+                    T::requireArgs($args, ['sid']);
+                    return $args;
+                },
+            ],
+            'rollback' => [
+                'desc' => '将域名解析一键回滚至指定快照（sid 必填，回滚前自动备份当前状态）',
+                'level' => 1,
+                'call' => [Domain::class, 'record_snapshots_rollback'],
+                'route' => ['id' => '@domain_id'],
+                'before' => function ($args) {
+                    T::requireArgs($args, ['sid']);
+                    return $args;
+                },
+            ],
+        ],
+    ],
 ];

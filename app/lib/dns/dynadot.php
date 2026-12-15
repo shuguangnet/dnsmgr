@@ -425,6 +425,41 @@ class dynadot implements DnsInterface
         return false;
     }
 
+    /**
+     * 通过 Dynadot API 直连获取域名注册时间与到期时间
+     *
+     * @return array{regtime:?string,expiretime:string}|false
+     */
+    public function getDomainDates()
+    {
+        $data = $this->sendRequest('list_domain');
+        if ($data === false) {
+            return false;
+        }
+        $target = $this->domainAscii();
+        foreach ($this->normalizeList($data['MainDomains'] ?? []) as $row) {
+            if (!is_array($row)) continue;
+            $name = trim((string)($row['Name'] ?? ''));
+            if (strcasecmp($name, $this->domain) === 0 || strcasecmp($name, $target) === 0) {
+                $expMs = (string)($row['Expiration'] ?? '');
+                $regMs = (string)($row['Registration'] ?? '');
+                if ($expMs !== '' && ctype_digit($expMs)) {
+                    $expSec = strlen($expMs) >= 12 ? intval(substr($expMs, 0, -3)) : intval($expMs);
+                    $regTime = null;
+                    if ($regMs !== '' && ctype_digit($regMs)) {
+                        $regSec = strlen($regMs) >= 12 ? intval(substr($regMs, 0, -3)) : intval($regMs);
+                        $regTime = date('Y-m-d H:i:s', $regSec);
+                    }
+                    return [
+                        'regtime' => $regTime,
+                        'expiretime' => date('Y-m-d H:i:s', $expSec),
+                    ];
+                }
+            }
+        }
+        return false;
+    }
+
     // 获取域名最低TTL
     public function getMinTTL()
     {

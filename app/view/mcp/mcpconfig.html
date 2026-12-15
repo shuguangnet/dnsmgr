@@ -48,6 +48,7 @@
   </div>
   <div class="modern-page-actions">
     <button type="button" class="btn btn-success" onclick="testMcp()"><i class="fa fa-heartbeat fa-fw"></i> 在线自检</button>
+    <a href="/mcp/tokens" class="btn btn-default"><i class="fa fa-key fa-fw"></i> 独立 Token</a>
     <a href="/mcp/skill" class="btn btn-default"><i class="fa fa-download fa-fw"></i> 下载轻量 Skill</a>
     <a href="/mcp/audit" class="btn btn-primary"><i class="fa fa-shield fa-fw"></i> 审计日志</a>
   </div>
@@ -198,6 +199,8 @@
           <input type="hidden" name="mcp_enable" id="val_mcp_enable" value="{$mcpEnable}">
           <input type="hidden" name="mcp_readonly" id="val_mcp_readonly" value="{$mcpReadonly}">
           <input type="hidden" name="mcp_audit_read" id="val_mcp_audit_read" value="{$mcpAuditRead}">
+          <input type="hidden" name="mcp_alert_write" id="val_mcp_alert_write" value="{$mcpAlertWrite}">
+          <input type="hidden" name="mcp_alert_fail" id="val_mcp_alert_fail" value="{$mcpAlertFail}">
 
           <div class="modern-switch-item">
             <div>
@@ -229,6 +232,28 @@
             <label class="modern-toggle">
               <input type="checkbox" {if $mcpAuditRead == '1'}checked{/if} onchange="$('#val_mcp_audit_read').val(this.checked ? '1' : '0')">
               <span class="modern-toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="modern-switch-item">
+            <div>
+              <div class="modern-switch-title">写操作实时推送通知</div>
+              <div class="modern-switch-desc">AI 通过 MCP 成功执行变更操作时，复用系统通知渠道（TG/微信/邮件/Webhook）即时推送摘要。</div>
+            </div>
+            <label class="modern-toggle">
+              <input type="checkbox" {if $mcpAlertWrite == '1'}checked{/if} onchange="$('#val_mcp_alert_write').val(this.checked ? '1' : '0')">
+              <span class="modern-toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="modern-switch-item">
+            <div>
+              <div class="modern-switch-title">鉴权失败与保护拦截告警</div>
+              <div class="modern-switch-desc">发生无效 Token、写保护锁拦截或执行失败时实时告警（内置 60 秒同源去重防刷屏）。</div>
+            </div>
+            <label class="modern-toggle">
+              <input type="checkbox" {if $mcpAlertFail == '1'}checked{/if} onchange="$('#val_mcp_alert_fail').val(this.checked ? '1' : '0')">
+              <span class="modern-toggle-slider slider-warn"></span>
             </label>
           </div>
 

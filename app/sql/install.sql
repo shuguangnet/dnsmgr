@@ -32,6 +32,7 @@ CREATE TABLE `dnsmgr_domain` (
   `addtime` datetime DEFAULT NULL,
   `is_hide` tinyint(1) NOT NULL DEFAULT '0',
   `is_sso` tinyint(1) NOT NULL DEFAULT '0',
+  `is_mcp_lock` tinyint(1) NOT NULL DEFAULT '0',
   `recordcount` int(1) NOT NULL DEFAULT '0',
   `remark` varchar(100) DEFAULT NULL,
   `is_notice` tinyint(1) NOT NULL DEFAULT '0',
@@ -296,5 +297,45 @@ CREATE TABLE `dnsmgr_mcp_log` (
   KEY `tool` (`tool`),
   KEY `status` (`status`),
   KEY `is_write` (`is_write`),
+  KEY `addtime` (`addtime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+DROP TABLE IF EXISTS `dnsmgr_mcp_token`;
+CREATE TABLE `dnsmgr_mcp_token` (
+  `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
+  `uid` int(11) unsigned NOT NULL,
+  `name` varchar(80) NOT NULL,
+  `token_prefix` varchar(24) NOT NULL,
+  `token_hash` varchar(64) NOT NULL,
+  `readonly` tinyint(1) NOT NULL DEFAULT 0,
+  `allowed_tools` text DEFAULT NULL,
+  `ip_whitelist` text DEFAULT NULL,
+  `expire_time` datetime DEFAULT NULL,
+  `status` tinyint(1) NOT NULL DEFAULT 1,
+  `use_count` int(11) unsigned NOT NULL DEFAULT 0,
+  `last_used_at` datetime DEFAULT NULL,
+  `last_ip` varchar(45) DEFAULT NULL,
+  `addtime` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `token_hash` (`token_hash`),
+  KEY `uid` (`uid`),
+  KEY `status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+DROP TABLE IF EXISTS `dnsmgr_record_snapshot`;
+CREATE TABLE `dnsmgr_record_snapshot` (
+  `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
+  `did` int(11) unsigned NOT NULL,
+  `domain` varchar(255) NOT NULL,
+  `uid` int(11) unsigned NOT NULL DEFAULT 0,
+  `username` varchar(64) DEFAULT NULL,
+  `source` varchar(20) NOT NULL DEFAULT 'web',
+  `action` varchar(64) NOT NULL,
+  `record_count` int(11) unsigned NOT NULL DEFAULT 0,
+  `records` mediumtext DEFAULT NULL,
+  `remark` varchar(200) DEFAULT NULL,
+  `addtime` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `did` (`did`),
   KEY `addtime` (`addtime`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

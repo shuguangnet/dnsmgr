@@ -133,8 +133,66 @@ class AuditLogger
                 'response' => $responseStr,
                 'addtime' => date('Y-m-d H:i:s'),
             ]);
+
+            self::maybeSendAlert([
+                'uid' => $uid,
+                'username' => $username,
+                'ip' => $ip,
+                'method' => (string)($entry['method'] ?? 'unknown'),
+                'tool' => (string)($entry['tool'] ?? ''),
+                'action' => (string)($entry['action'] ?? ''),
+                'is_write' => $isWrite,
+                'status' => $status,
+                'request' => $requestStr,
+                'response' => $responseStr,
+            ]);
         } catch (\Throwable $e) {
             // 审计日志降级，不中断正常 MCP 调用
+        }
+    }
+
+    /**
+     * 按策略触发 MCP 写操作/异常实时通知（内置 60s 异常告警去重防止刷屏）
+     */
+    private static function maybeSendAlert(array $ctx): void
+    {
+        try {
+            $shouldAlertWrite = ($ctx['is_write'] === 1 && $ctx['status'] === 1 && config_get('mcp_alert_write', '0') == '1');
+            $shouldAlertFail = ($ctx['status'] === 0 && config_get('mcp_alert_fail', '0') == '1');
+            if (!$shouldAlertWrite && !$shouldAlertFail) {
+                return;
+            }
+
+            if ($shouldAlertFail) {
+                $dedupKey = 'mcp_alert_dedup_' . md5($ctx['method'] . '|' . $ctx['tool'] . '|' . ($ctx['ip'] ?? ''));
+                if (function_exists('cache')) {
+                    if (cache($dedupKey)) {
+                        return;
+                    }
+                    cache($dedupKey, 1, 60);
+                }
+            }
+
+            $actor = ($ctx['username'] ? $ctx['username'] . ' ' : '') . '(UID:' . $ctx['uid'] . ')';
+            $target = $ctx['tool'] !== '' ? ($ctx['tool'] . ($ctx['action'] !== '' ? '/' . $ctx['action'] : '')) : $ctx['method'];
+            if ($shouldAlertWrite) {
+                $title = 'MCP 写操作通知 - ' . $target;
+                $summary = 'AI 客户端通过 MCP 执行了一次变更操作。';
+            } else {
+                $title = 'MCP 异常/拦截告警 - ' . $target;
+                $summary = 'MCP 接口发生一次鉴权失败、保护拦截或执行异常。';
+            }
+
+            $html = $summary
+                . '<br/><b>调用用户：</b>' . htmlspecialchars($actor, ENT_QUOTES, 'UTF-8')
+                . '<br/><b>来源 IP：</b>' . htmlspecialchars((string)($ctx['ip'] ?? '-'), ENT_QUOTES, 'UTF-8')
+                . '<br/><b>调用目标：</b>' . htmlspecialchars($target, ENT_QUOTES, 'UTF-8')
+                . '<br/><b>参数摘要：</b>' . htmlspecialchars(self::truncate((string)($ctx['request'] ?? '无'), 300), ENT_QUOTES, 'UTF-8')
+                . '<br/><b>返回摘要：</b>' . htmlspecialchars(self::truncate((string)($ctx['response'] ?? '无'), 300), ENT_QUOTES, 'UTF-8');
+
+            \app\utils\MsgNotice::mcp_alert_send($title, $html);
+        } catch (\Throwable $e) {
+            // 通知异常绝不影响主业务
         }
     }
 

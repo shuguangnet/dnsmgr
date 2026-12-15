@@ -28,12 +28,28 @@ class AuthMcp
 
         $auth = trim((string)$request->header('authorization', ''));
         if (stripos($auth, 'Bearer ') !== 0) {
-            return $this->deny('缺少认证信息，请使用 Authorization: Bearer <uid>:<apikey>');
+            return $this->deny('缺少认证信息，请使用 Authorization: Bearer <Token> 或 <uid>:<apikey>');
         }
         $token = trim(substr($auth, 7));
+        $clientIp = function_exists('real_ip') ? (string)real_ip() : (string)$request->ip();
+
+        // 优先支持独立 MCP Token（dmcp_ 前缀）
+        if (str_starts_with($token, \app\lib\mcp\TokenManager::TOKEN_PREFIX)) {
+            $res = \app\lib\mcp\TokenManager::authenticate($token, $clientIp);
+            if (!$res['ok']) {
+                return $this->deny($res['error'] ?? 'MCP Token 鉴权失败', intval($res['uid'] ?? 0), $res['username'] ?? null);
+            }
+            $request->islogin = true;
+            $request->isApi = true;
+            $request->user = $res['user'];
+            $request->mcpToken = $res['token'];
+            return $next($request);
+        }
+
+        // 向后兼容原有 <uid>:<apikey> 认证方式
         $parts = explode(':', $token, 2);
         if (count($parts) !== 2 || !ctype_digit($parts[0]) || $parts[1] === '') {
-            return $this->deny('认证信息格式错误，应为 <uid>:<apikey>');
+            return $this->deny('认证信息格式错误，应为 dmcp_xxx 或 <uid>:<apikey>');
         }
         list($uid, $apikey) = $parts;
 
@@ -57,6 +73,7 @@ class AuthMcp
         $request->islogin = true;
         $request->isApi = true;
         $request->user = $user;
+        $request->mcpToken = null;
         return $next($request);
     }
 

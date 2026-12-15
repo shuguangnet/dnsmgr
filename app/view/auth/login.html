@@ -6,10 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no">
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <title>聚合DNS管理系统 - 登录</title>
+  <script>(function(){try{var m=localStorage.getItem('dnsmgr_theme')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){}})();</script>
   <link href="/static/css/bootstrap-3.4.1.min.css" rel="stylesheet"/>
   <link href="/static/css/font-awesome-4.7.0.min.css" rel="stylesheet"/>
   <link href="/static/css/app.min.css" rel="stylesheet">
-  <link href="/static/css/custom.css?v=20261215" rel="stylesheet">
+  <link href="/static/css/custom.css?v=20261215b" rel="stylesheet">
   <script src="/static/js/jquery-3.7.1.min.js"></script>
   <!--[if lt IE 9]>
     <script src="/static/js/html5shiv-3.7.3.min.js"></script>
@@ -127,6 +128,17 @@ body {
   margin-top: 14px;
   font-size: 13px;
   color: #64748b;
+}
+html[data-theme="dark"] body {
+  background-color: #0b1120 !important;
+  background-image:
+    radial-gradient(at 15% 20%, rgba(99, 102, 241, 0.22) 0px, transparent 50%),
+    radial-gradient(at 85% 80%, rgba(14, 165, 233, 0.18) 0px, transparent 50%),
+    radial-gradient(#1e293b 1px, transparent 1px) !important;
+}
+html[data-theme="dark"] .login-card {
+  background: rgba(17, 24, 39, 0.96);
+  border-color: #1f2937;
 }
 </style>
 </head>

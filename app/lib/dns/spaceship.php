@@ -243,6 +243,25 @@ class spaceship implements DnsInterface
         return false;
     }
 
+    /**
+     * 通过 Spaceship API 直连获取域名注册时间与到期时间
+     */
+    public function getDomainDates()
+    {
+        $data = $this->send_reuqest('GET', '/domains/' . $this->domain);
+        if (is_array($data) && !empty($data['expirationDate'])) {
+            $expTs = strtotime((string)$data['expirationDate']);
+            $regTs = !empty($data['registrationDate']) ? strtotime((string)$data['registrationDate']) : false;
+            if ($expTs !== false) {
+                return [
+                    'regtime' => $regTs !== false ? date('Y-m-d H:i:s', $regTs) : null,
+                    'expiretime' => date('Y-m-d H:i:s', $expTs),
+                ];
+            }
+        }
+        return false;
+    }
+
     public function getMinTTL()
     {
         return false;

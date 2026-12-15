@@ -15,9 +15,30 @@ class ExpireNoticeService
     public function updateDomainDate($id, $domain)
     {
         try {
-            [$regTime, $expireTime] = getDomainDate($domain);
+            $regTime = null;
+            $expireTime = null;
+            $source = 'whois';
+
+            // 优先尝试通过注册商 API 直连同步（避免 WHOIS 限流且更准确，如 Dynadot / NameSilo / Spaceship）
+            $drow = Db::name('domain')->where('id', $id)->find();
+            if ($drow) {
+                $dns = \app\lib\DnsHelper::getModel($drow['aid'], $drow['name'], $drow['thirdid']);
+                if ($dns && method_exists($dns, 'getDomainDates')) {
+                    $dates = $dns->getDomainDates();
+                    if (is_array($dates) && !empty($dates['expiretime'])) {
+                        $regTime = $dates['regtime'] ?? null;
+                        $expireTime = $dates['expiretime'];
+                        $source = 'api';
+                    }
+                }
+            }
+
+            if (empty($expireTime)) {
+                [$regTime, $expireTime] = getDomainDate($domain);
+            }
+
             Db::name('domain')->where('id', $id)->update(['regtime' => $regTime, 'expiretime' => $expireTime, 'checktime' => date('Y-m-d H:i:s'), 'checkstatus' => 1]);
-            return ['code' => 0, 'regTime' => $regTime, 'expireTime' => $expireTime, 'msg' => 'Success'];
+            return ['code' => 0, 'regTime' => $regTime, 'expireTime' => $expireTime, 'source' => $source, 'msg' => 'Success'];
         } catch (Exception $e) {
             Db::name('domain')->where('id', $id)->update(['checktime' => date('Y-m-d H:i:s'), 'checkstatus' => 2]);
             return ['code' => -1, 'msg' => $e->getMessage()];
