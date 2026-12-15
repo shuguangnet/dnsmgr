@@ -32,7 +32,7 @@ Route::any('/dmtask/status', 'dmonitor/status');
 Route::any('/optimizeip/status', 'optimizeip/status');
 Route::get('/cron', 'system/cron');
 Route::any('/qqbot/webhook', 'qqbot/webhook');
-Route::any('/mcp', 'mcp/handle')->middleware(AuthMcp::class);
+Route::any('/mcp', 'mcp/handle')->completeMatch(true)->middleware(AuthMcp::class);
 
 Route::group(function () {
     Route::any('/', 'index/index');
