@@ -2,10 +2,56 @@
 {block name="title"}MCP接口 - 接入与工具{/block}
 {block name="main"}
 <style>
-.mcp-stat-box{display:block;color:inherit;text-decoration:none !important;}
-.mcp-code{background:#23272e;color:#e6edf3;border-radius:4px;padding:12px 14px;font-size:12px;line-height:1.6;max-height:360px;overflow:auto;white-space:pre;word-break:break-all;margin-bottom:10px;}
-.mcp-action-badge{display:inline-block;margin:2px 4px 2px 0;padding:2px 6px;font-size:12px;border-radius:3px;background:#f4f6f9;border:1px solid #d2d6de;color:#333;}
+.mcp-stat-link{display:block;color:inherit !important;text-decoration:none !important;}
+.mcp-action-chip{
+  display:inline-flex;align-items:center;margin:2px 4px 2px 0;padding:2px 8px;
+  font-size:12px;font-family:var(--ui-font-mono);border-radius:6px;
+  background:#f8fafc;border:1px solid #e2e8f0;color:#334155;
+}
+.mcp-tool-toolbar{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+}
+.mcp-tool-filters{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+}
+.mcp-filter-pill{
+  padding:4px 12px;border-radius:999px;font-size:12.5px;font-weight:500;
+  border:1px solid #e2e8f0;background:#fff;color:#475569;cursor:pointer;transition:var(--ui-transition);
+}
+.mcp-filter-pill:hover{border-color:#c7d2fe;color:var(--ui-primary);}
+.mcp-filter-pill.active{background:var(--ui-primary);border-color:var(--ui-primary);color:#fff;}
+.mcp-tip-list{list-style:none;padding:0;margin:0;}
+.mcp-tip-list li{
+  display:flex;align-items:flex-start;gap:10px;padding:8px 0;
+  border-bottom:1px dashed #e2e8f0;font-size:13px;color:#475569;line-height:1.6;
+}
+.mcp-tip-list li:last-child{border-bottom:none;padding-bottom:0;}
+.mcp-tip-list li i{margin-top:4px;color:var(--ui-primary);flex-shrink:0;}
 </style>
+
+<div class="modern-page-header">
+  <div>
+    <h2 class="modern-page-title">
+      <i class="fa fa-plug text-primary"></i>
+      MCP 接口控制台
+      {if $mcpEnable == '1'}
+        {if $mcpReadonly == '1'}
+          <span class="label label-warning"><i class="fa fa-lock"></i> 只读保护中</span>
+        {else}
+          <span class="label label-success"><i class="fa fa-check-circle"></i> 运行中</span>
+        {/if}
+      {else}
+        <span class="label label-danger"><i class="fa fa-power-off"></i> 已关闭</span>
+      {/if}
+    </h2>
+    <p class="modern-page-subtitle">通过 Streamable HTTP MCP 协议将聚合 DNS、SSL 证书与容灾能力安全接入 AI 客户端，搭配轻量 Skill 规范操作流程。</p>
+  </div>
+  <div class="modern-page-actions">
+    <button type="button" class="btn btn-success" onclick="testMcp()"><i class="fa fa-heartbeat fa-fw"></i> 在线自检</button>
+    <a href="/mcp/skill" class="btn btn-default"><i class="fa fa-download fa-fw"></i> 下载轻量 Skill</a>
+    <a href="/mcp/audit" class="btn btn-primary"><i class="fa fa-shield fa-fw"></i> 审计日志</a>
+  </div>
+</div>
 
 <div class="row">
   <div class="col-md-3 col-sm-6 col-xs-12">
@@ -22,18 +68,18 @@
     </div>
   </div>
   <div class="col-md-3 col-sm-6 col-xs-12">
-    <a class="mcp-stat-box" href="/mcp/audit">
+    <a class="mcp-stat-link" href="/mcp/audit">
       <div class="info-box">
         <span class="info-box-icon bg-aqua"><i class="fa fa-exchange"></i></span>
         <div class="info-box-content">
           <span class="info-box-text">今日调用 / 累计</span>
-          <span class="info-box-number">{$stats.today_total} <small>/ {$stats.all_total}</small></span>
+          <span class="info-box-number">{$stats.today_total} <small style="font-size:13px;font-weight:500;color:#94a3b8;">/ {$stats.all_total}</small></span>
         </div>
       </div>
     </a>
   </div>
   <div class="col-md-3 col-sm-6 col-xs-12">
-    <a class="mcp-stat-box" href="/mcp/audit?is_write=1">
+    <a class="mcp-stat-link" href="/mcp/audit?is_write=1">
       <div class="info-box">
         <span class="info-box-icon bg-yellow"><i class="fa fa-pencil"></i></span>
         <div class="info-box-content">
@@ -44,7 +90,7 @@
     </a>
   </div>
   <div class="col-md-3 col-sm-6 col-xs-12">
-    <a class="mcp-stat-box" href="/mcp/audit?status=0">
+    <a class="mcp-stat-link" href="/mcp/audit?status=0">
       <div class="info-box">
         <span class="info-box-icon bg-red"><i class="fa fa-warning"></i></span>
         <div class="info-box-content">
@@ -60,56 +106,83 @@
   <div class="col-md-7">
     <div class="panel panel-default">
       <div class="panel-heading">
-        <h3 class="panel-title">
-          <i class="fa fa-code fa-fw"></i> 客户端接入与轻量 Skill
-          <div class="pull-right" style="margin-top:-5px;">
-            <button type="button" class="btn btn-xs btn-success" onclick="testMcp()"><i class="fa fa-check-circle"></i> 在线自检</button>
-            <a href="/mcp/audit" class="btn btn-xs btn-info"><i class="fa fa-shield"></i> 查看审计日志</a>
-          </div>
-        </h3>
+        <h3 class="panel-title"><i class="fa fa-code fa-fw text-primary"></i> 客户端快速接入与配套 Skill</h3>
       </div>
       <div class="panel-body">
         <div class="form-group">
-          <label>MCP 接入地址（Streamable HTTP）</label>
+          <label>MCP 协议接入端点（Streamable HTTP）</label>
           <div class="input-group">
-            <input type="text" class="form-control" id="mcpEndpoint" value="{$mcpUrl}" readonly>
+            <span class="input-group-addon"><i class="fa fa-link"></i></span>
+            <input type="text" class="form-control" id="mcpEndpoint" value="{$mcpUrl}" readonly style="font-family:var(--ui-font-mono);font-size:13px;">
             <span class="input-group-btn">
-              <button class="btn btn-default" type="button" onclick="copyText($('#mcpEndpoint').val())"><i class="fa fa-copy"></i> 复制</button>
+              <button class="btn btn-default" type="button" onclick="dnsmgrCopy($('#mcpEndpoint').val(), this)"><i class="fa fa-copy"></i> 复制地址</button>
             </span>
           </div>
         </div>
 
-        <div class="alert {if ($userRow.is_api ?? 0) == 1 && !empty($userRow.apikey)}alert-info{else}alert-warning{/if}" style="margin-bottom:12px;padding:10px 12px;">
+        <div class="alert {if ($userRow.is_api ?? 0) == 1 && !empty($userRow.apikey)}alert-info{else}alert-warning{/if}" style="margin-bottom:14px;">
           {if ($userRow.is_api ?? 0) == 1 && !empty($userRow.apikey)}
-            <i class="fa fa-key fa-fw"></i> 当前账号（UID: <b>{$userRow.id}</b>）已开启 API 权限。
-            <label style="margin-left:10px;font-weight:normal;cursor:pointer;">
-              <input type="checkbox" id="toggleRealKey" onchange="renderSnippets()"> 在下方示例填入当前账号真实密钥
-            </label>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+              <span><i class="fa fa-key fa-fw"></i> 当前账号（UID: <b>{$userRow.id}</b>）已开启 API 权限，可直接鉴权。</span>
+              <label style="margin:0;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                <input type="checkbox" id="toggleRealKey" onchange="renderSnippets()" style="margin:0;"> 填入真实密钥到下方代码
+              </label>
+            </div>
           {else}
-            <i class="fa fa-exclamation-triangle fa-fw"></i> 当前账号尚未开启 API 权限或未生成 API 密钥，无法通过 MCP 鉴权。{if $isAdmin}请前往 <a href="/user"><b>用户管理</b></a> 为本账号（或专设 AI 受限子账号）开启 API 权限。{/if}
+            <i class="fa fa-exclamation-triangle fa-fw"></i> 当前账号尚未开启 API 权限或未生成 API 密钥。{if $isAdmin}请前往 <a href="/user"><b>用户管理</b></a> 开启 API 权限（建议为 AI 单独创建受限子账号）。{/if}
           {/if}
         </div>
 
-        <ul class="nav nav-tabs" role="tablist" style="margin-bottom:12px;">
-          <li role="presentation" class="active"><a href="#tab-json" role="tab" data-toggle="tab">通用 JSON（Cursor / Antigravity / IDE）</a></li>
-          <li role="presentation"><a href="#tab-cli" role="tab" data-toggle="tab">Claude Code CLI</a></li>
-          <li role="presentation"><a href="#tab-skill" role="tab" data-toggle="tab">配套轻量 Skill（推荐）</a></li>
+        <ul class="nav nav-tabs" role="tablist" style="margin-bottom:14px;">
+          <li role="presentation" class="active"><a href="#tab-json" role="tab" data-toggle="tab"><i class="fa fa-sliders fa-fw"></i> 通用 JSON</a></li>
+          <li role="presentation"><a href="#tab-cli" role="tab" data-toggle="tab"><i class="fa fa-terminal fa-fw"></i> Claude Code</a></li>
+          <li role="presentation"><a href="#tab-curl" role="tab" data-toggle="tab"><i class="fa fa-paper-plane-o fa-fw"></i> Curl 测试</a></li>
+          <li role="presentation"><a href="#tab-skill" role="tab" data-toggle="tab"><i class="fa fa-book fa-fw"></i> 轻量 Skill</a></li>
         </ul>
 
         <div class="tab-content">
           <div role="tabpanel" class="tab-pane active" id="tab-json">
-            <pre class="mcp-code" id="snippetJson"></pre>
-            <button type="button" class="btn btn-primary btn-sm" onclick="copyText($('#snippetJson').text())"><i class="fa fa-copy"></i> 复制 JSON 配置</button>
+            <div class="modern-code-card">
+              <div class="modern-code-header">
+                <span class="modern-code-dots"><i class="dot-r"></i><i class="dot-y"></i><i class="dot-g"></i><span style="margin-left:6px;">mcp.json（Cursor / Antigravity / IDE）</span></span>
+                <button type="button" class="modern-code-copy" onclick="dnsmgrCopy($('#snippetJson').text(), this)"><i class="fa fa-copy"></i> 复制</button>
+              </div>
+              <pre class="modern-code-body" id="snippetJson"></pre>
+            </div>
           </div>
+
           <div role="tabpanel" class="tab-pane" id="tab-cli">
-            <pre class="mcp-code" id="snippetCli"></pre>
-            <button type="button" class="btn btn-primary btn-sm" onclick="copyText($('#snippetCli').text())"><i class="fa fa-copy"></i> 复制添加命令</button>
+            <div class="modern-code-card">
+              <div class="modern-code-header">
+                <span class="modern-code-dots"><i class="dot-r"></i><i class="dot-y"></i><i class="dot-g"></i><span style="margin-left:6px;">bash（Claude Code CLI）</span></span>
+                <button type="button" class="modern-code-copy" onclick="dnsmgrCopy($('#snippetCli').text(), this)"><i class="fa fa-copy"></i> 复制</button>
+              </div>
+              <pre class="modern-code-body" id="snippetCli"></pre>
+            </div>
           </div>
+
+          <div role="tabpanel" class="tab-pane" id="tab-curl">
+            <div class="modern-code-card">
+              <div class="modern-code-header">
+                <span class="modern-code-dots"><i class="dot-r"></i><i class="dot-y"></i><i class="dot-g"></i><span style="margin-left:6px;">bash（验证 initialize 握手）</span></span>
+                <button type="button" class="modern-code-copy" onclick="dnsmgrCopy($('#snippetCurl').text(), this)"><i class="fa fa-copy"></i> 复制</button>
+              </div>
+              <pre class="modern-code-body" id="snippetCurl"></pre>
+            </div>
+          </div>
+
           <div role="tabpanel" class="tab-pane" id="tab-skill">
-            <p class="text-muted" style="margin-bottom:8px;">建议采用 <b>内置 MCP（执行层）+ 轻量 Skill（规则与防踩坑层）</b> 组合，将下方 <code>SKILL.md</code> 保存到你的 AI Agent 技能目录（如 <code>~/.agents/skills/dnsmgr-mcp/SKILL.md</code>）：</p>
-            <pre class="mcp-code" id="snippetSkill">{$skillContent}</pre>
-            <button type="button" class="btn btn-primary btn-sm" onclick="copyText($('#snippetSkill').text())"><i class="fa fa-copy"></i> 复制 SKILL.md</button>
-            <a href="/mcp/skill" class="btn btn-default btn-sm"><i class="fa fa-download"></i> 下载 SKILL.md</a>
+            <p class="text-muted" style="font-size:13px;margin-bottom:10px;">推荐采用 <b>内置 MCP（执行层）+ 轻量 Skill（规则层）</b> 组合，保存到 <code>~/.agents/skills/dnsmgr-mcp/SKILL.md</code>：</p>
+            <div class="modern-code-card">
+              <div class="modern-code-header">
+                <span class="modern-code-dots"><i class="dot-r"></i><i class="dot-y"></i><i class="dot-g"></i><span style="margin-left:6px;">SKILL.md</span></span>
+                <div>
+                  <button type="button" class="modern-code-copy" onclick="dnsmgrCopy($('#snippetSkill').text(), this)"><i class="fa fa-copy"></i> 复制</button>
+                  <a href="/mcp/skill" class="modern-code-copy" style="margin-left:4px;text-decoration:none;"><i class="fa fa-download"></i> 下载</a>
+                </div>
+              </div>
+              <pre class="modern-code-body" id="snippetSkill">{$skillContent}</pre>
+            </div>
           </div>
         </div>
       </div>
@@ -119,55 +192,59 @@
   <div class="col-md-5">
     {if $isAdmin}
     <div class="panel panel-default">
-      <div class="panel-heading"><h3 class="panel-title"><i class="fa fa-shield fa-fw"></i> MCP 安全与审计策略</h3></div>
+      <div class="panel-heading"><h3 class="panel-title"><i class="fa fa-shield fa-fw text-primary"></i> 安全与审计策略</h3></div>
       <div class="panel-body">
-        <form onsubmit="return saveMcpSetting(this)" method="post" class="form-horizontal" role="form">
-          <div class="form-group">
-            <label class="col-sm-4 control-label">MCP 总开关</label>
-            <div class="col-sm-8">
-              <select class="form-control" name="mcp_enable">
-                <option value="1" {if $mcpEnable == '1'}selected{/if}>开启</option>
-                <option value="0" {if $mcpEnable == '0'}selected{/if}>关闭（拒绝全部请求）</option>
-              </select>
+        <form onsubmit="return saveMcpSetting(this)" method="post" id="mcpSettingForm">
+          <input type="hidden" name="mcp_enable" id="val_mcp_enable" value="{$mcpEnable}">
+          <input type="hidden" name="mcp_readonly" id="val_mcp_readonly" value="{$mcpReadonly}">
+          <input type="hidden" name="mcp_audit_read" id="val_mcp_audit_read" value="{$mcpAuditRead}">
+
+          <div class="modern-switch-item">
+            <div>
+              <div class="modern-switch-title">启用 MCP 接口服务</div>
+              <div class="modern-switch-desc">关闭后，所有指向 <code>/mcp</code> 的外部请求将被立即拒绝（HTTP 403）并记入审计日志。</div>
             </div>
+            <label class="modern-toggle">
+              <input type="checkbox" {if $mcpEnable == '1'}checked{/if} onchange="$('#val_mcp_enable').val(this.checked ? '1' : '0')">
+              <span class="modern-toggle-slider"></span>
+            </label>
           </div>
-          <div class="form-group">
-            <label class="col-sm-4 control-label">全局只读保护</label>
-            <div class="col-sm-8">
-              <select class="form-control" name="mcp_readonly">
-                <option value="0" {if $mcpReadonly == '0'}selected{/if}>关闭（允许读写变更）</option>
-                <option value="1" {if $mcpReadonly == '1'}selected{/if}>开启（拦截全部写操作）</option>
-              </select>
-              <span class="help-block" style="margin-bottom:0;">应急熔断开关：开启后 AI 仅可执行查询类工具，所有写/删操作将被拦截并记入审计日志。</span>
+
+          <div class="modern-switch-item">
+            <div>
+              <div class="modern-switch-title">全局只读保护（写操作熔断）</div>
+              <div class="modern-switch-desc">开启后 AI 仅可执行查询类工具，所有新增、修改、删除等写操作将被实时拦截。</div>
             </div>
+            <label class="modern-toggle">
+              <input type="checkbox" {if $mcpReadonly == '1'}checked{/if} onchange="$('#val_mcp_readonly').val(this.checked ? '1' : '0')">
+              <span class="modern-toggle-slider slider-warn"></span>
+            </label>
           </div>
-          <div class="form-group">
-            <label class="col-sm-4 control-label">审计记录范围</label>
-            <div class="col-sm-8">
-              <select class="form-control" name="mcp_audit_read">
-                <option value="1" {if $mcpAuditRead == '1'}selected{/if}>记录全部调用（含只读查询）</option>
-                <option value="0" {if $mcpAuditRead == '0'}selected{/if}>仅记录写操作与失败/拦截</option>
-              </select>
-              <span class="help-block" style="margin-bottom:0;">密钥、密码、私钥等敏感参数在入库前会自动脱敏。</span>
+
+          <div class="modern-switch-item">
+            <div>
+              <div class="modern-switch-title">记录只读查询审计</div>
+              <div class="modern-switch-desc">开启时记录全部调用（含只读）；关闭时仅记录写操作与失败/拦截日志。敏感密钥始终自动脱敏。</div>
             </div>
+            <label class="modern-toggle">
+              <input type="checkbox" {if $mcpAuditRead == '1'}checked{/if} onchange="$('#val_mcp_audit_read').val(this.checked ? '1' : '0')">
+              <span class="modern-toggle-slider"></span>
+            </label>
           </div>
-          <div class="form-group" style="margin-bottom:0;">
-            <div class="col-sm-offset-4 col-sm-8">
-              <button type="submit" class="btn btn-primary btn-block"><i class="fa fa-save"></i> 保存策略</button>
-            </div>
-          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:12px;"><i class="fa fa-save fa-fw"></i> 保存安全策略</button>
         </form>
       </div>
     </div>
     {/if}
 
-    <div class="panel panel-info">
-      <div class="panel-heading"><h3 class="panel-title"><i class="fa fa-lightbulb-o fa-fw"></i> 安全实践建议</h3></div>
+    <div class="panel panel-default">
+      <div class="panel-heading"><h3 class="panel-title"><i class="fa fa-lightbulb-o fa-fw text-warning"></i> 推荐安全实践</h3></div>
       <div class="panel-body">
-        <ul style="padding-left:18px;margin-bottom:0;line-height:1.8;">
-          <li>建议在 <a href="/user"><b>用户管理</b></a> 为 AI 单独创建一个<b>普通用户</b>，仅勾选允许 AI 管理的域名，实现最小权限隔离。</li>
-          <li>高敏感时期可随时开启左侧的<b>全局只读保护</b>，无需撤回客户端密钥即可即时熔断所有写操作。</li>
-          <li>所有 MCP 鉴权失败、工具调用、耗时和脱敏参数均自动写入 <a href="/mcp/audit"><b>审计日志</b></a>，方便随时追溯。</li>
+        <ul class="mcp-tip-list">
+          <li><i class="fa fa-user-secret"></i><span>在 <a href="/user"><b>用户管理</b></a> 中为 AI 单独创建<b>普通子账号</b>并仅勾选允许管理的域名，实现天然最小权限隔离。</span></li>
+          <li><i class="fa fa-lock"></i><span>大促或敏感变更窗口期，可一键开启<b>全局只读保护</b>，无需吊销各客户端密钥即可瞬时冻结写入。</span></li>
+          <li><i class="fa fa-history"></i><span>每次鉴权失败、工具调用、耗时与脱敏参数均自动沉淀在 <a href="/mcp/audit"><b>审计日志</b></a> 中，随时可追溯复盘。</span></li>
         </ul>
       </div>
     </div>
@@ -178,24 +255,32 @@
   <div class="col-xs-12">
     <div class="panel panel-default">
       <div class="panel-heading">
-        <h3 class="panel-title"><i class="fa fa-wrench fa-fw"></i> 当前账号可用 MCP 工具列表（共 {:count($tools)} 个）</h3>
+        <div class="mcp-tool-toolbar">
+          <h3 class="panel-title"><i class="fa fa-wrench fa-fw text-primary"></i> 可用 MCP 工具清单 <span class="label label-primary" id="toolCountBadge">{:count($tools)}</span></h3>
+          <div class="mcp-tool-filters">
+            <button type="button" class="mcp-filter-pill active" data-filter="all" onclick="filterTools('all', this)">全部</button>
+            <button type="button" class="mcp-filter-pill" data-filter="read" onclick="filterTools('read', this)">仅只读</button>
+            <button type="button" class="mcp-filter-pill" data-filter="write" onclick="filterTools('write', this)">仅变更</button>
+            <input type="text" class="form-control input-sm" id="toolSearchInput" placeholder="搜索工具名 / 动作 / 说明..." oninput="applyToolFilter()" style="width:220px;height:32px;">
+          </div>
+        </div>
       </div>
       <div class="table-responsive">
-        <table class="table table-striped table-bordered table-hover" style="margin-bottom:0;">
+        <table class="table table-striped table-hover" id="mcpToolsTable">
           <thead>
             <tr>
-              <th style="width:180px;">工具名称</th>
+              <th style="width:190px;">工具名称</th>
               <th style="width:140px;">功能模块</th>
               <th style="width:85px;">类型</th>
-              <th>支持动作（action）</th>
+              <th style="width:280px;">支持动作（action）</th>
               <th>说明</th>
             </tr>
           </thead>
           <tbody>
             {volist name="tools" id="tool"}
-            <tr>
+            <tr data-kind="{if $tool.readOnly && !$tool.destructive}read{else}write{/if}">
               <td><code>{$tool.name}</code></td>
-              <td>{$tool.title}</td>
+              <td><b>{$tool.title}</b></td>
               <td>
                 {if $tool.readOnly && !$tool.destructive}
                   <span class="label label-info">只读</span>
@@ -205,10 +290,10 @@
               </td>
               <td>
                 {volist name="tool.actions" id="act"}
-                  <span class="mcp-action-badge" title="{$act.desc}">{$act.name}</span>
+                  <span class="mcp-action-chip" data-toggle="tooltip" title="{$act.desc}">{$act.name}</span>
                 {/volist}
               </td>
-              <td style="font-size:12px;color:#555;white-space:pre-line;">{$tool.description}</td>
+              <td style="font-size:12.5px;color:#475569;white-space:pre-line;">{$tool.description}</td>
             </tr>
             {/volist}
           </tbody>
@@ -226,6 +311,7 @@ var mcpUrl = {$mcpUrl|json_encode|raw};
 var currentUid = {$userRow.id|default=0};
 var currentApiKey = {$userRow.apikey|default=''|json_encode|raw};
 var hasApi = {if ($userRow.is_api ?? 0) == 1 && !empty($userRow.apikey)}true{else}false{/if};
+var currentToolFilter = 'all';
 
 function getBearerToken() {
   if (hasApi && $('#toggleRealKey').is(':checked')) {
@@ -250,34 +336,37 @@ function renderSnippets() {
 
   var cliCmd = 'claude mcp add --transport http dnsmgr ' + mcpUrl + ' \\\n  --header "Authorization: Bearer ' + token + '"';
   $('#snippetCli').text(cliCmd);
+
+  var curlCmd = 'curl -sS -X POST "' + mcpUrl + '" \\\n'
+    + '  -H "Content-Type: application/json" \\\n'
+    + '  -H "Authorization: Bearer ' + token + '" \\\n'
+    + '  -d \'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"curl","version":"1.0"}}}\'';
+  $('#snippetCurl').text(curlCmd);
 }
 
-function copyText(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(function() {
-      layer.msg('已复制到剪贴板', {icon: 1, time: 1200});
-    }, function() {
-      fallbackCopy(text);
-    });
-  } else {
-    fallbackCopy(text);
-  }
+function filterTools(kind, btn) {
+  currentToolFilter = kind;
+  $('.mcp-filter-pill').removeClass('active');
+  $(btn).addClass('active');
+  applyToolFilter();
 }
 
-function fallbackCopy(text) {
-  var ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    document.execCommand('copy');
-    layer.msg('已复制到剪贴板', {icon: 1, time: 1200});
-  } catch (e) {
-    layer.alert('复制失败，请手动选中复制', {icon: 2});
-  }
-  document.body.removeChild(ta);
+function applyToolFilter() {
+  var kw = ($('#toolSearchInput').val() || '').trim().toLowerCase();
+  var visible = 0;
+  $('#mcpToolsTable tbody tr').each(function() {
+    var $tr = $(this);
+    var kind = $tr.data('kind');
+    var matchKind = (currentToolFilter === 'all' || kind === currentToolFilter);
+    var matchKw = (!kw || $tr.text().toLowerCase().indexOf(kw) !== -1);
+    if (matchKind && matchKw) {
+      $tr.show();
+      visible++;
+    } else {
+      $tr.hide();
+    }
+  });
+  $('#toolCountBadge').text(visible);
 }
 
 function saveMcpSetting(form) {
