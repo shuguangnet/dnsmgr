@@ -15,6 +15,7 @@ class SpaView implements TemplateHandlerInterface
 {
     protected array $config = [];
     protected ?ThinkDriver $fallback = null;
+    protected static ?array $manifestCache = null;
 
     public function __construct(array $config = [])
     {
@@ -86,7 +87,7 @@ class SpaView implements TemplateHandlerInterface
             $jsonFlags | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
         );
 
-        echo $this->renderShellHtml($manifest, $safeJson ?: '{}');
+        echo $this->renderShellHtml($manifest, $safeJson ?: '{}', $page);
     }
 
     protected function resolvePageName(string $template, $request): string
@@ -166,7 +167,110 @@ class SpaView implements TemplateHandlerInterface
             $props['config'] = array_merge(is_array($props['config'] ?? null) ? $props['config'] : [], $extraConfig);
         }
 
+        // 高频本地列表页首屏预注入第一页数据，消除二次 RTT 瀑布
+        $initialList = $this->preloadPageList($page, $request);
+        if ($initialList !== null) {
+            $props['initialList'] = $initialList;
+        }
+
         return $props;
+    }
+
+    protected function preloadPageList(string $page, $request): ?array
+    {
+        if (empty($request->islogin) || !is_array($request->user)) {
+            return null;
+        }
+        $isAdmin = (int)($request->user['level'] ?? 0) === 2;
+        try {
+            if ($page === 'domain/domain') {
+                $q = \think\facade\Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id');
+                if (!$isAdmin) {
+                    $q->where('A.is_hide', 0)->where('A.name', 'in', $request->user['permission'] ?? []);
+                }
+                $total = (int)$q->count();
+                $rows = $q->fieldRaw('A.*,B.type,B.remark aremark')->order('A.id', 'desc')->limit(0, 15)->select()->toArray();
+                $cats = \think\facade\Db::name('domain_category')->column('name', 'id');
+                foreach ($rows as &$r) {
+                    $cfg = DnsHelper::$dns_config[$r['type']] ?? null;
+                    $r['typename'] = $cfg['name'] ?? ($r['type'] ?: '未知');
+                    $r['icon'] = $cfg['icon'] ?? '';
+                    $r['category_name'] = $cats[$r['cid']] ?? '';
+                    $r['is_mcp_lock'] = (int)($r['is_mcp_lock'] ?? 0);
+                }
+                return ['total' => $total, 'rows' => $rows];
+            }
+            if ($page === 'domain/account' && $isAdmin) {
+                $kw = trim((string)$request->get('kw', ''));
+                $q = \think\facade\Db::name('account');
+                if ($kw !== '') {
+                    $q->whereLike('name|remark', '%' . $kw . '%');
+                }
+                $total = (int)$q->count();
+                $rows = $q->order('id', 'desc')->limit(0, 15)->select()->toArray();
+                foreach ($rows as &$r) {
+                    $cfg = DnsHelper::$dns_config[$r['type']] ?? null;
+                    $r['typename'] = $cfg['name'] ?? ($r['type'] ?: '未知');
+                    $r['icon'] = $cfg['icon'] ?? '';
+                }
+                return ['total' => $total, 'rows' => $rows];
+            }
+            if ($page === 'domain/category' && $isAdmin) {
+                $total = (int)\think\facade\Db::name('domain_category')->count();
+                $rows = \think\facade\Db::name('domain_category')->order('id', 'desc')->limit(0, 15)->select()->toArray();
+                $counts = \think\facade\Db::name('domain')->group('cid')->column('COUNT(*)', 'cid');
+                foreach ($rows as &$r) {
+                    $r['domain_count'] = (int)($counts[$r['id']] ?? 0);
+                }
+                return ['total' => $total, 'rows' => $rows];
+            }
+            if ($page === 'user/user' && $isAdmin) {
+                $total = (int)\think\facade\Db::name('user')->count();
+                $rows = \think\facade\Db::name('user')->withoutField('password,totp_secret')->order('id', 'desc')->limit(0, 15)->select()->toArray();
+                foreach ($rows as &$r) {
+                    $r['permission'] = !empty($r['permission']) ? explode(',', (string)$r['permission']) : [];
+                }
+                return ['total' => $total, 'rows' => $rows];
+            }
+            if ($page === 'user/log') {
+                $q = \think\facade\Db::name('log');
+                if (!$isAdmin) {
+                    if (($request->user['type'] ?? '') === 'domain') {
+                        $q->where('domain', $request->user['name'] ?? '');
+                    } else {
+                        $q->where('uid', (int)($request->user['id'] ?? 0));
+                    }
+                }
+                $total = (int)$q->count();
+                $rows = $q->order('id', 'desc')->limit(0, 20)->select()->toArray();
+                return ['total' => $total, 'rows' => $rows];
+            }
+            if ($page === 'mcp/mcptokens' && \app\lib\mcp\TokenManager::ensureTable()) {
+                $q = \think\facade\Db::name('mcp_token')->alias('T')->leftJoin('user U', 'T.uid = U.id');
+                if (!$isAdmin) {
+                    $q->where('T.uid', (int)($request->user['id'] ?? 0));
+                }
+                $total = (int)$q->count();
+                $rows = $q->fieldRaw('T.id,T.uid,T.name,T.token_prefix,T.readonly,T.allowed_tools,T.ip_whitelist,T.status,T.expire_time,T.last_used_at,T.use_count,T.addtime,U.username')
+                    ->order('T.id', 'desc')->limit(0, 15)->select()->toArray();
+                foreach ($rows as &$r) {
+                    $r['allowed_tools'] = !empty($r['allowed_tools']) ? (json_decode((string)$r['allowed_tools'], true) ?: []) : [];
+                }
+                return ['total' => $total, 'rows' => $rows];
+            }
+            if ($page === 'mcp/mcpaudit' && \app\lib\mcp\AuditLogger::ensureTable()) {
+                $q = \think\facade\Db::name('mcp_log');
+                if (!$isAdmin) {
+                    $q->where('uid', (int)($request->user['id'] ?? 0));
+                }
+                $total = (int)$q->count();
+                $rows = $q->order('id', 'desc')->limit(0, 20)->select()->toArray();
+                return ['total' => $total, 'rows' => $rows];
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return null;
     }
 
     protected function getPageConfigs(string $page, $request): array
@@ -308,6 +412,9 @@ class SpaView implements TemplateHandlerInterface
 
     protected function readManifest(): ?array
     {
+        if (self::$manifestCache !== null) {
+            return self::$manifestCache;
+        }
         $paths = [
             public_path() . 'static/app/.vite/manifest.json',
             public_path() . 'static/app/manifest.json',
@@ -316,6 +423,7 @@ class SpaView implements TemplateHandlerInterface
             if (is_file($path)) {
                 $decoded = json_decode((string)file_get_contents($path), true);
                 if (is_array($decoded)) {
+                    self::$manifestCache = $decoded;
                     return $decoded;
                 }
             }
@@ -323,7 +431,7 @@ class SpaView implements TemplateHandlerInterface
         return null;
     }
 
-    protected function renderShellHtml(array $manifest, string $safeJson): string
+    protected function renderShellHtml(array $manifest, string $safeJson, string $page = ''): string
     {
         $entry = $manifest['src/main.tsx'] ?? reset($manifest);
         $jsFile = is_array($entry) && !empty($entry['file']) ? '/static/app/' . ltrim($entry['file'], '/') : '';
@@ -338,14 +446,66 @@ class SpaView implements TemplateHandlerInterface
         foreach ($cssFiles as $href) {
             $cssTags .= '  <link rel="stylesheet" href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\" />\n";
         }
-        $preloadTags = '';
-        if (is_array($entry) && !empty($entry['imports']) && is_array($entry['imports'])) {
-            foreach ($entry['imports'] as $impKey) {
-                if (!empty($manifest[$impKey]['file'])) {
-                    $impHref = '/static/app/' . ltrim((string)$manifest[$impKey]['file'], '/');
-                    $preloadTags .= '  <link rel="modulepreload" href="' . htmlspecialchars($impHref, ENT_QUOTES, 'UTF-8') . "\" />\n";
+
+        $preloadSet = [];
+        $collectPreloads = function (string $key) use (&$collectPreloads, &$preloadSet, $manifest) {
+            if (!isset($manifest[$key]) || !is_array($manifest[$key])) {
+                return;
+            }
+            $node = $manifest[$key];
+            if (!empty($node['file'])) {
+                $href = '/static/app/' . ltrim((string)$node['file'], '/');
+                $preloadSet[$href] = true;
+            }
+            if (!empty($node['imports']) && is_array($node['imports'])) {
+                foreach ($node['imports'] as $imp) {
+                    if (!isset($preloadSet['__seen:' . $imp])) {
+                        $preloadSet['__seen:' . $imp] = true;
+                        $collectPreloads((string)$imp);
+                    }
                 }
             }
+        };
+
+        if (is_array($entry) && !empty($entry['imports']) && is_array($entry['imports'])) {
+            foreach ($entry['imports'] as $impKey) {
+                $collectPreloads((string)$impKey);
+            }
+        }
+
+        // 按当前首屏页面预加载对应异步 chunk，彻底消除懒加载二次往返
+        $pageEntryMap = [
+            'auth/login' => 'src/pages/auth/LoginPage.tsx',
+            'install/index' => 'src/pages/misc/InstallPage.tsx',
+            'index/index' => 'src/pages/dashboard/DashboardPage.tsx',
+            'index/setpwd' => 'src/pages/auth/SetPwdPage.tsx',
+            'domain/domain' => 'src/pages/domain/DomainListPage.tsx',
+            'domain/domain_add' => 'src/pages/domain/DomainAddPage.tsx',
+            'domain/record' => 'src/pages/domain/RecordPage.tsx',
+            'domain/qingcloud' => 'src/pages/domain/RecordPage.tsx',
+            'domain/snapshots' => 'src/pages/domain/RecordSnapshotsPage.tsx',
+            'domain/record_sync' => 'src/pages/domain/RecordSyncPage.tsx',
+            'domain/account' => 'src/pages/domain/AccountPage.tsx',
+            'domain/account_add' => 'src/pages/domain/AccountPage.tsx',
+            'mcp/mcpconfig' => 'src/pages/mcp/McpPages.tsx',
+            'mcp/mcptokens' => 'src/pages/mcp/McpPages.tsx',
+            'mcp/mcpaudit' => 'src/pages/mcp/McpPages.tsx',
+            'user/user' => 'src/pages/user/UserPages.tsx',
+            'user/log' => 'src/pages/user/UserPages.tsx',
+        ];
+        if (!in_array($page, ['auth/login', 'install/index'], true)) {
+            $collectPreloads('src/components/layout/AppShell.tsx');
+        }
+        if (isset($pageEntryMap[$page])) {
+            $collectPreloads($pageEntryMap[$page]);
+        }
+
+        $preloadTags = '';
+        foreach (array_keys($preloadSet) as $href) {
+            if (str_starts_with($href, '__seen:') || $href === $jsFile) {
+                continue;
+            }
+            $preloadTags .= '  <link rel="modulepreload" href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\" />\n";
         }
         $jsTag = $jsFile !== ''
             ? '  <script type="module" src="' . htmlspecialchars($jsFile, ENT_QUOTES, 'UTF-8') . "\"></script>\n"

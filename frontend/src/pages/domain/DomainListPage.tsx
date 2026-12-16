@@ -42,21 +42,23 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 export function DomainListPage() {
-  const { props, shared, navigate } = useApp()
+  const { props, shared, navigate, prefetch } = useApp()
   const isAdmin = shared.user?.level === 2
   const types: Record<string, string> = props.types || {}
   const categorys: any[] = Array.isArray(props.categorys) ? props.categorys : []
 
+  const initialList = props.initialList
   const [kw, setKw] = React.useState("")
   const [type, setType] = React.useState("")
   const [cid, setCid] = React.useState("")
   const [status, setStatus] = React.useState("")
   const [page, setPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(15)
-  const [loading, setLoading] = React.useState(true)
-  const [rows, setRows] = React.useState<any[]>([])
-  const [total, setTotal] = React.useState(0)
+  const [loading, setLoading] = React.useState(!initialList)
+  const [rows, setRows] = React.useState<any[]>(() => (Array.isArray(initialList?.rows) ? initialList.rows : []))
+  const [total, setTotal] = React.useState<number>(() => Number(initialList?.total ?? 0))
   const [selectedKeys, setSelectedKeys] = React.useState<Set<string | number>>(new Set())
+  const skipFirstFetch = React.useRef(Boolean(initialList))
 
   // Edit dialog
   const [editRow, setEditRow] = React.useState<any | null>(null)
@@ -112,8 +114,20 @@ export function DomainListPage() {
   )
 
   React.useEffect(() => {
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false
+      return
+    }
     fetchList(page, pageSize)
   }, [page, pageSize, type, cid, status])
+
+  React.useEffect(() => {
+    if (props.initialList && page === 1 && !kw && !type && !cid && !status) {
+      setRows(Array.isArray(props.initialList.rows) ? props.initialList.rows : [])
+      setTotal(Number(props.initialList.total ?? 0))
+      setLoading(false)
+    }
+  }, [props.initialList])
 
   const openEdit = (row: any) => {
     setEditRow(row)
@@ -246,6 +260,7 @@ export function DomainListPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
+              onMouseEnter={() => prefetch(`/record/${row.id}`)}
               onClick={() => navigate(`/record/${row.id}`)}
               className="font-mono font-semibold text-sm hover:underline text-left cursor-pointer"
             >
@@ -328,7 +343,7 @@ export function DomainListPage() {
       className: "text-right whitespace-nowrap",
       cell: (row) => (
         <div className="inline-flex items-center justify-end gap-1">
-          <Button size="xs" onClick={() => navigate(`/record/${row.id}`)}>
+          <Button size="xs" onMouseEnter={() => prefetch(`/record/${row.id}`)} onClick={() => navigate(`/record/${row.id}`)}>
             解析
           </Button>
           <Button variant="outline" size="xs" onClick={() => navigate(`/record/snapshots/${row.id}`)} title="解析快照与回滚">

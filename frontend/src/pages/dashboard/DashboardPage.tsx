@@ -33,8 +33,8 @@ export function DashboardPage() {
   const isSqlite = shared.is_sqlite
   const info = props.info || {}
 
-  const [stat, setStat] = React.useState<Record<string, any> | null>(null)
-  const [loading, setLoading] = React.useState(true)
+  const [stat, setStat] = React.useState<Record<string, any> | null>(() => props.initialStat || null)
+  const [loading, setLoading] = React.useState(() => !props.initialStat)
 
   const loadStat = React.useCallback(async () => {
     setLoading(true)
@@ -49,8 +49,13 @@ export function DashboardPage() {
   }, [])
 
   React.useEffect(() => {
-    loadStat()
-  }, [loadStat])
+    if (props.initialStat) {
+      setStat(props.initialStat)
+      setLoading(false)
+    } else {
+      loadStat()
+    }
+  }, [props.initialStat, loadStat])
 
   const handleCleanCache = async () => {
     const res = await getJson("/cleancache")

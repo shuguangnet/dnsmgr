@@ -24,11 +24,13 @@ export function UserListPage() {
   const { props } = useApp()
   const allDomains: string[] = Array.isArray(props.domains) ? props.domains : []
 
+  const initialList = props.initialList
   const [kw, setKw] = React.useState("")
-  const [rows, setRows] = React.useState<any[]>([])
-  const [total, setTotal] = React.useState(0)
+  const [rows, setRows] = React.useState<any[]>(() => (Array.isArray(initialList?.rows) ? initialList.rows : []))
+  const [total, setTotal] = React.useState<number>(() => Number(initialList?.total ?? 0))
   const [page, setPage] = React.useState(1)
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(!initialList)
+  const skipFirst = React.useRef(Boolean(initialList))
 
   const [modalOpen, setModalOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<any | null>(null)
@@ -54,7 +56,10 @@ export function UserListPage() {
     }
   }, [kw, page])
 
-  React.useEffect(() => { fetchList(page) }, [page])
+  React.useEffect(() => {
+    if (skipFirst.current) { skipFirst.current = false; return }
+    fetchList(page)
+  }, [page])
 
   const openAdd = () => {
     setEditing(null)
@@ -241,12 +246,15 @@ export function UserListPage() {
 
 /* 2. 系统操作日志 */
 export function SystemLogPage() {
+  const { props } = useApp()
+  const initialList = props.initialList
   const [kw, setKw] = React.useState("")
   const [domain, setDomain] = React.useState("")
-  const [rows, setRows] = React.useState<any[]>([])
-  const [total, setTotal] = React.useState(0)
+  const [rows, setRows] = React.useState<any[]>(() => (Array.isArray(initialList?.rows) ? initialList.rows : []))
+  const [total, setTotal] = React.useState<number>(() => Number(initialList?.total ?? 0))
   const [page, setPage] = React.useState(1)
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(!initialList)
+  const skipFirst = React.useRef(Boolean(initialList))
 
   const fetchList = React.useCallback(async (p = page) => {
     setLoading(true)
@@ -259,7 +267,10 @@ export function SystemLogPage() {
     }
   }, [kw, domain, page])
 
-  React.useEffect(() => { fetchList(page) }, [page])
+  React.useEffect(() => {
+    if (skipFirst.current) { skipFirst.current = false; return }
+    fetchList(page)
+  }, [page])
 
   const columns: ColumnDef<any>[] = [
     { key: "id", header: "ID", cell: (r) => <span className="font-mono text-xs">{r.id}</span> },

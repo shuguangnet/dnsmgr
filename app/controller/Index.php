@@ -18,40 +18,7 @@ class Index extends BaseController
         }
         if ($this->request->isAjax()) {
             if (input('post.do') == 'stat') {
-                $stat = [];
-                if ($this->request->user['level'] == 2) {
-                    $stat['domains'] = Db::name('domain')->count();
-                } else {
-                    $stat['domains'] = Db::name('domain')->where('name', 'in', $this->request->user['permission'])->count();
-                }
-                $stat['certs'] = Db::name('cert_order')->count();
-                $stat['deploys'] = Db::name('cert_deploy')->count();
-
-                // SQLite 模式下不支持容灾切换
-                if (!DbHelper::isSqlite()) {
-                    $stat['tasks'] = Db::name('dmtask')->count();
-                    $run_time = config_get('run_time', null, true);
-                    $run_state = $run_time ? (time() - strtotime($run_time) > 10 ? 0 : 1) : 0;
-                    $stat['dmonitor_state'] = $run_state;
-                    $stat['dmonitor_active'] = Db::name('dmtask')->where('active', 1)->count();
-                    $stat['dmonitor_status_0'] = Db::name('dmtask')->where('status', 0)->count();
-                    $stat['dmonitor_status_1'] = Db::name('dmtask')->where('status', 1)->count();
-                }
-
-                $stat['optimizeip_active'] = Db::name('optimizeip')->where('active', 1)->count();
-                $stat['optimizeip_status_1'] = Db::name('optimizeip')->where('status', 1)->count();
-                $stat['optimizeip_status_2'] = Db::name('optimizeip')->where('status', 2)->count();
-
-                $stat['certorder_status_3'] = Db::name('cert_order')->where('status', 3)->count();
-                $stat['certorder_status_5'] = Db::name('cert_order')->where('status', '<', 0)->count();
-                $stat['certorder_status_6'] = Db::name('cert_order')->where('expiretime', '<', date('Y-m-d H:i:s', time() + 86400 * 7))->where('expiretime', '>=', date('Y-m-d H:i:s'))->count();
-                $stat['certorder_status_7'] = Db::name('cert_order')->where('expiretime', '<', date('Y-m-d H:i:s'))->count();
-
-                $stat['certdeploy_status_0'] = Db::name('cert_deploy')->where('status', 0)->count();
-                $stat['certdeploy_status_1'] = Db::name('cert_deploy')->where('status', 1)->count();
-                $stat['certdeploy_status_2'] = Db::name('cert_deploy')->where('status', -1)->count();
-
-                return json($stat);
+                return json($this->buildStat());
             }
             return json(['code' => -3]);
         }
@@ -70,8 +37,73 @@ class Index extends BaseController
             'date' => date("Y-m-d H:i:s"),
         ];
         View::assign('info', $info);
+        View::assign('initialStat', $this->buildStat());
         View::assign('checkupdate', '//auth.cccyun.cc/app/dnsmgr.php?ver=' . config('app.version'));
         return view();
+    }
+
+    private function buildStat(): array
+    {
+        $stat = [];
+        if ($this->request->user['level'] == 2) {
+            $stat['domains'] = (int)Db::name('domain')->count();
+        } else {
+            $stat['domains'] = (int)Db::name('domain')->where('name', 'in', $this->request->user['permission'])->count();
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $in7d = date('Y-m-d H:i:s', time() + 86400 * 7);
+
+        $certRow = Db::name('cert_order')->fieldRaw(
+            "COUNT(*) AS total,
+            SUM(CASE WHEN status = 3 THEN 1 ELSE 0 END) AS s3,
+            SUM(CASE WHEN status < 0 THEN 1 ELSE 0 END) AS s5,
+            SUM(CASE WHEN expiretime IS NOT NULL AND expiretime < ? AND expiretime >= ? THEN 1 ELSE 0 END) AS s6,
+            SUM(CASE WHEN expiretime IS NOT NULL AND expiretime < ? THEN 1 ELSE 0 END) AS s7",
+            [$in7d, $now, $now]
+        )->find() ?: [];
+        $stat['certs'] = (int)($certRow['total'] ?? 0);
+        $stat['certorder_status_3'] = (int)($certRow['s3'] ?? 0);
+        $stat['certorder_status_5'] = (int)($certRow['s5'] ?? 0);
+        $stat['certorder_status_6'] = (int)($certRow['s6'] ?? 0);
+        $stat['certorder_status_7'] = (int)($certRow['s7'] ?? 0);
+
+        $depRow = Db::name('cert_deploy')->fieldRaw(
+            "COUNT(*) AS total,
+            SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) AS s0,
+            SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS s1,
+            SUM(CASE WHEN status = -1 THEN 1 ELSE 0 END) AS s2"
+        )->find() ?: [];
+        $stat['deploys'] = (int)($depRow['total'] ?? 0);
+        $stat['certdeploy_status_0'] = (int)($depRow['s0'] ?? 0);
+        $stat['certdeploy_status_1'] = (int)($depRow['s1'] ?? 0);
+        $stat['certdeploy_status_2'] = (int)($depRow['s2'] ?? 0);
+
+        if (!DbHelper::isSqlite()) {
+            $dmRow = Db::name('dmtask')->fieldRaw(
+                "COUNT(*) AS total,
+                SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS act,
+                SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) AS s0,
+                SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS s1"
+            )->find() ?: [];
+            $stat['tasks'] = (int)($dmRow['total'] ?? 0);
+            $run_time = config_get('run_time', null, true);
+            $stat['dmonitor_state'] = $run_time ? (time() - strtotime($run_time) > 10 ? 0 : 1) : 0;
+            $stat['dmonitor_active'] = (int)($dmRow['act'] ?? 0);
+            $stat['dmonitor_status_0'] = (int)($dmRow['s0'] ?? 0);
+            $stat['dmonitor_status_1'] = (int)($dmRow['s1'] ?? 0);
+        }
+
+        $opRow = Db::name('optimizeip')->fieldRaw(
+            "SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS act,
+            SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS s1,
+            SUM(CASE WHEN status = 2 THEN 1 ELSE 0 END) AS s2"
+        )->find() ?: [];
+        $stat['optimizeip_active'] = (int)($opRow['act'] ?? 0);
+        $stat['optimizeip_status_1'] = (int)($opRow['s1'] ?? 0);
+        $stat['optimizeip_status_2'] = (int)($opRow['s2'] ?? 0);
+
+        return $stat;
     }
 
     private function db_update()

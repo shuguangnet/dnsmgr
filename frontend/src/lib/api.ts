@@ -34,6 +34,32 @@ function appendFormValue(params: URLSearchParams, key: string, value: any) {
   }
 }
 
+type MutationListener = () => void
+const mutationListeners = new Set<MutationListener>()
+export function onApiMutation(fn: MutationListener) {
+  mutationListeners.add(fn)
+  return () => {
+    mutationListeners.delete(fn)
+  }
+}
+
+function isReadOnlyEndpoint(url: string, data?: Record<string, any>): boolean {
+  if (
+    url.includes("/data") ||
+    url.includes("/quicksearch") ||
+    url.includes("/list") ||
+    url.includes("/diff") ||
+    url.includes("/preview") ||
+    url.includes("/check") ||
+    url.includes("/nscheck") ||
+    url.includes("/get")
+  ) {
+    return true
+  }
+  if (url === "/" && data?.do === "stat") return true
+  return false
+}
+
 export async function postForm<T = any>(url: string, data: Record<string, any> = {}): Promise<ApiResult<T>> {
   const body = new URLSearchParams()
   Object.entries(data).forEach(([k, v]) => appendFormValue(body, k, v))
@@ -56,7 +82,11 @@ export async function postForm<T = any>(url: string, data: Record<string, any> =
 
   const text = await res.text()
   try {
-    return JSON.parse(text)
+    const parsed = JSON.parse(text)
+    if (parsed && parsed.code === 0 && !isReadOnlyEndpoint(url, data)) {
+      mutationListeners.forEach((fn) => fn())
+    }
+    return parsed
   } catch {
     return {
       code: res.ok ? 0 : -1,

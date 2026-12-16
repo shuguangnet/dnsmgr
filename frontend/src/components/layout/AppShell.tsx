@@ -122,7 +122,7 @@ const PAGE_TITLES: Record<string, string> = {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { page, shared, navigate, isNavigating, theme, setTheme } = useApp()
+  const { page, shared, navigate, prefetch, isNavigating, theme, setTheme } = useApp()
   const user = shared.user
   const isAdmin = user?.level === 2
   const isUserType = user?.type === "user"
@@ -383,6 +383,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           <button
                             key={sub.href}
                             type="button"
+                            onMouseEnter={() => !sub.external && prefetch(sub.href)}
+                            onFocus={() => !sub.external && prefetch(sub.href)}
                             onClick={() => handleGo(sub.href, sub.external)}
                             className={cn(
                               "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
@@ -407,6 +409,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.title}
                   type="button"
                   title={item.title}
+                  onMouseEnter={() => !item.external && prefetch(targetHref)}
+                  onFocus={() => !item.external && prefetch(targetHref)}
                   onClick={() => handleGo(targetHref, item.external)}
                   className={cn(
                     "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors cursor-pointer",

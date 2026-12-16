@@ -52,17 +52,23 @@ class Mcp extends BaseController
         ];
         if (AuditLogger::ensureTable()) {
             $todayStart = date('Y-m-d 00:00:00');
-            $baseQuery = function () use ($isAdmin, $uid) {
-                $q = Db::name('mcp_log');
-                if (!$isAdmin) {
-                    $q->where('uid', $uid);
-                }
-                return $q;
-            };
-            $stats['all_total'] = $baseQuery()->count();
-            $stats['today_total'] = $baseQuery()->where('addtime', '>=', $todayStart)->count();
-            $stats['today_write'] = $baseQuery()->where('addtime', '>=', $todayStart)->where('is_write', 1)->count();
-            $stats['today_fail'] = $baseQuery()->where('addtime', '>=', $todayStart)->where('status', 0)->count();
+            $q = Db::name('mcp_log');
+            if (!$isAdmin) {
+                $q->where('uid', $uid);
+            }
+            $row = $q->fieldRaw(
+                "COUNT(*) AS all_total,
+                SUM(CASE WHEN addtime >= ? THEN 1 ELSE 0 END) AS today_total,
+                SUM(CASE WHEN addtime >= ? AND is_write = 1 THEN 1 ELSE 0 END) AS today_write,
+                SUM(CASE WHEN addtime >= ? AND status = 0 THEN 1 ELSE 0 END) AS today_fail,
+                SUM(CASE WHEN is_write = 1 THEN 1 ELSE 0 END) AS write_total",
+                [$todayStart, $todayStart, $todayStart]
+            )->find() ?: [];
+            $stats['all_total'] = (int)($row['all_total'] ?? 0);
+            $stats['today_total'] = (int)($row['today_total'] ?? 0);
+            $stats['today_write'] = (int)($row['today_write'] ?? 0);
+            $stats['today_fail'] = (int)($row['today_fail'] ?? 0);
+            $stats['write_total'] = (int)($row['write_total'] ?? 0);
         }
 
         $registry = new ToolRegistry();

@@ -15,14 +15,16 @@ import { NativeSelect } from "@/components/ui/select"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
 export function AccountListPage() {
-  const { navigate } = useApp()
+  const { props, navigate } = useApp()
+  const initialList = props.initialList
   const [kw, setKw] = React.useState(() => new URLSearchParams(window.location.search).get("kw") || "")
-  const [rows, setRows] = React.useState<any[]>([])
-  const [total, setTotal] = React.useState(0)
+  const [rows, setRows] = React.useState<any[]>(() => (Array.isArray(initialList?.rows) ? initialList.rows : []))
+  const [total, setTotal] = React.useState<number>(() => Number(initialList?.total ?? 0))
   const [page, setPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(15)
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(!initialList)
   const [delRow, setDelRow] = React.useState<any | null>(null)
+  const skipFirst = React.useRef(Boolean(initialList))
 
   const fetchList = React.useCallback(
     async (p = page, ps = pageSize) => {
@@ -39,8 +41,20 @@ export function AccountListPage() {
   )
 
   React.useEffect(() => {
+    if (skipFirst.current) {
+      skipFirst.current = false
+      return
+    }
     fetchList(page, pageSize)
   }, [page, pageSize])
+
+  React.useEffect(() => {
+    if (props.initialList && page === 1) {
+      setRows(Array.isArray(props.initialList.rows) ? props.initialList.rows : [])
+      setTotal(Number(props.initialList.total ?? 0))
+      setLoading(false)
+    }
+  }, [props.initialList])
 
   const handleDelete = async () => {
     if (!delRow) return

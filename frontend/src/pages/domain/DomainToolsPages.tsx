@@ -17,14 +17,17 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 
 /* 1. 域名分类管理 */
 export function DomainCategoryPage() {
-  const [rows, setRows] = React.useState<any[]>([])
-  const [total, setTotal] = React.useState(0)
+  const { props } = useApp()
+  const initialList = props.initialList
+  const [rows, setRows] = React.useState<any[]>(() => (Array.isArray(initialList?.rows) ? initialList.rows : []))
+  const [total, setTotal] = React.useState<number>(() => Number(initialList?.total ?? 0))
   const [page, setPage] = React.useState(1)
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(!initialList)
   const [modalOpen, setModalOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<any | null>(null)
   const [form, setForm] = React.useState({ name: "", remark: "", sort: "0" })
   const [delRow, setDelRow] = React.useState<any | null>(null)
+  const skipFirst = React.useRef(Boolean(initialList))
 
   const fetchList = React.useCallback(async (p = page) => {
     setLoading(true)
@@ -37,7 +40,10 @@ export function DomainCategoryPage() {
     }
   }, [page])
 
-  React.useEffect(() => { fetchList(page) }, [page])
+  React.useEffect(() => {
+    if (skipFirst.current) { skipFirst.current = false; return }
+    fetchList(page)
+  }, [page])
 
   const openAdd = () => {
     setEditing(null)

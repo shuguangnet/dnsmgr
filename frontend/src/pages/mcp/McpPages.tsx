@@ -128,8 +128,8 @@ export function McpConfigPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           ["今日调用", stats.today_total ?? 0, "次"],
-          ["近 7 天调用", stats.week_total ?? 0, "次"],
-          ["历史写操作", stats.write_total ?? 0, "次"],
+          ["累计调用", stats.all_total ?? 0, "次"],
+          ["历史写操作", stats.write_total ?? stats.today_write ?? 0, "次"],
           ["已注册工具", tools.length, "个"],
         ].map(([label, val, unit]) => (
           <Card key={String(label)} className="py-4 gap-1">
@@ -260,10 +260,12 @@ export function McpTokensPage() {
   const tools: any[] = Array.isArray(props.tools) ? props.tools : []
   const users: any[] = Array.isArray(props.users) ? props.users : []
 
-  const [rows, setRows] = React.useState<any[]>([])
-  const [total, setTotal] = React.useState(0)
+  const initialList = props.initialList
+  const [rows, setRows] = React.useState<any[]>(() => (Array.isArray(initialList?.rows) ? initialList.rows : []))
+  const [total, setTotal] = React.useState<number>(() => Number(initialList?.total ?? 0))
   const [page, setPage] = React.useState(1)
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(!initialList)
+  const skipFirst = React.useRef(Boolean(initialList))
 
   const [createOpen, setCreateOpen] = React.useState(false)
   const [form, setForm] = React.useState({
@@ -288,7 +290,10 @@ export function McpTokensPage() {
     }
   }, [page])
 
-  React.useEffect(() => { fetchList(page) }, [page])
+  React.useEffect(() => {
+    if (skipFirst.current) { skipFirst.current = false; return }
+    fetchList(page)
+  }, [page])
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -449,16 +454,18 @@ export function McpAuditPage() {
   const { props, navigate } = useApp()
   const isAdmin = Boolean(props.isAdmin)
   const tools: any[] = Array.isArray(props.tools) ? props.tools : []
+  const initialList = props.initialList
   const [kw, setKw] = React.useState("")
   const [tool, setTool] = React.useState("")
   const [status, setStatus] = React.useState("")
   const [isWrite, setIsWrite] = React.useState("")
-  const [rows, setRows] = React.useState<any[]>([])
-  const [total, setTotal] = React.useState(0)
+  const [rows, setRows] = React.useState<any[]>(() => (Array.isArray(initialList?.rows) ? initialList.rows : []))
+  const [total, setTotal] = React.useState<number>(() => Number(initialList?.total ?? 0))
   const [page, setPage] = React.useState(1)
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(!initialList)
   const [detailRow, setDetailRow] = React.useState<any | null>(null)
   const [cleanOpen, setCleanOpen] = React.useState(false)
+  const skipFirst = React.useRef(Boolean(initialList))
 
   const fetchList = React.useCallback(async (p = page) => {
     setLoading(true)
@@ -471,7 +478,10 @@ export function McpAuditPage() {
     }
   }, [kw, tool, status, isWrite, page])
 
-  React.useEffect(() => { fetchList(page) }, [page, tool, status, isWrite])
+  React.useEffect(() => {
+    if (skipFirst.current) { skipFirst.current = false; return }
+    fetchList(page)
+  }, [page, tool, status, isWrite])
 
   const columns: ColumnDef<any>[] = [
     { key: "time", header: "时间", cell: (r) => <span className="font-mono text-xs whitespace-nowrap">{r.addtime}</span> },
