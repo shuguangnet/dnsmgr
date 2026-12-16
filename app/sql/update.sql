@@ -276,3 +276,26 @@ CREATE TABLE IF NOT EXISTS `dnsmgr_record_snapshot` (
 
 ALTER TABLE `dnsmgr_domain`
 ADD COLUMN `is_mcp_lock` tinyint(1) NOT NULL DEFAULT '0';
+
+CREATE TABLE IF NOT EXISTS `dnsmgr_domain_health` (
+  `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
+  `did` int(11) unsigned NOT NULL,
+  `domain` varchar(255) NOT NULL,
+  `score` tinyint(3) unsigned NOT NULL DEFAULT '0',
+  `grade` char(2) NOT NULL DEFAULT 'D',
+  `ns_status` varchar(20) NOT NULL DEFAULT 'unknown',
+  `ns_detail` text DEFAULT NULL,
+  `dangling_count` int(11) unsigned NOT NULL DEFAULT '0',
+  `dangling_detail` mediumtext DEFAULT NULL,
+  `mail_status` varchar(20) NOT NULL DEFAULT 'unknown',
+  `mail_detail` text DEFAULT NULL,
+  `ssl_status` varchar(20) NOT NULL DEFAULT 'none',
+  `ssl_detail` text DEFAULT NULL,
+  `expire_status` varchar(20) NOT NULL DEFAULT 'unknown',
+  `expire_detail` text DEFAULT NULL,
+  `issues` mediumtext DEFAULT NULL,
+  `checked_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_did` (`did`),
+  KEY `idx_score` (`score`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

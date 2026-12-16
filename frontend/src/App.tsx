@@ -18,6 +18,7 @@ const loadDispatch = () => import("@/pages/misc/DispatchJumpPage")
 const loadDashboard = () => import("@/pages/dashboard/DashboardPage")
 const loadDomainList = () => import("@/pages/domain/DomainListPage")
 const loadDomainAdd = () => import("@/pages/domain/DomainAddPage")
+const loadDomainHealth = () => import("@/pages/domain/DomainHealthPage")
 const loadRecord = () => import("@/pages/domain/RecordPage")
 const loadSnapshots = () => import("@/pages/domain/RecordSnapshotsPage")
 const loadSync = () => import("@/pages/domain/RecordSyncPage")
@@ -37,6 +38,7 @@ export function preloadChunkByUrl(url: string) {
   if (path === "/" || path === "") return loadDashboard()
   if (path === "/domain") return loadDomainList()
   if (path === "/domain/add") return loadDomainAdd()
+  if (path === "/domain/health") return loadDomainHealth()
   if (path.startsWith("/record/snapshots/")) return loadSnapshots()
   if (path.startsWith("/record/sync/")) return loadSync()
   if (path.startsWith("/record/") && /^\/record\/\d+/.test(path)) return loadRecord()
@@ -60,6 +62,7 @@ const DispatchJumpPage = React.lazy(() => loadDispatch().then((m) => ({ default:
 const DashboardPage = React.lazy(() => loadDashboard().then((m) => ({ default: m.DashboardPage })))
 const DomainListPage = React.lazy(() => loadDomainList().then((m) => ({ default: m.DomainListPage })))
 const DomainAddPage = React.lazy(() => loadDomainAdd().then((m) => ({ default: m.DomainAddPage })))
+const DomainHealthPage = React.lazy(() => loadDomainHealth().then((m) => ({ default: m.DomainHealthPage })))
 const RecordPage = React.lazy(() => loadRecord().then((m) => ({ default: m.RecordPage })))
 const RecordSnapshotsPage = React.lazy(() => loadSnapshots().then((m) => ({ default: m.RecordSnapshotsPage })))
 const RecordSyncPage = React.lazy(() => loadSync().then((m) => ({ default: m.RecordSyncPage })))
@@ -183,6 +186,8 @@ function renderPage(page: string): React.ReactNode {
       return <DomainListPage />
     case "domain/domain_add":
       return <DomainAddPage />
+    case "domain/health":
+      return <DomainHealthPage />
     case "domain/record":
     case "domain/qingcloud":
       return <RecordPage />

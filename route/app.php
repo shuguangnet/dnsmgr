@@ -85,6 +85,9 @@ Route::group(function () {
     Route::post('/cloudflare/tunnels/hostnameroutes/add/:id', 'cloudflare/tunnels_hostname_routes_add');
     Route::post('/cloudflare/tunnels/hostnameroutes/delete/:id', 'cloudflare/tunnels_hostname_routes_delete');
 
+    Route::get('/domain/health', 'domain/health');
+    Route::post('/domain/health/data', 'domain/health_data');
+    Route::post('/domain/health/scan', 'domain/health_scan');
     Route::any('/domain/expirenotice', 'domain/expire_notice');
     Route::post('/domain/updatedate', 'domain/update_date');
     Route::post('/domain/nscheck', 'domain/ns_check');

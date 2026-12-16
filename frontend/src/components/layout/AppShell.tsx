@@ -8,6 +8,7 @@ import {
   Cpu,
   FolderKanban,
   Globe,
+  HeartPulse,
   Home,
   KeyRound,
   LayoutDashboard,
@@ -72,6 +73,7 @@ const PAGE_TITLES: Record<string, string> = {
   "index/setpwd": "账号与安全设置",
   "domain/domain": "域名管理",
   "domain/domain_add": "添加域名",
+  "domain/health": "域名健康体检",
   "domain/record": "解析记录管理",
   "domain/qingcloud": "解析记录管理 (青云)",
   "domain/batchadd": "批量添加解析",
@@ -168,6 +170,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         "cloudflare/hostnames",
         "cloudflare/tunnels",
       ],
+    })
+    mainItems.push({
+      title: "健康体检",
+      href: "/domain/health",
+      icon: HeartPulse,
+      pages: ["domain/health"],
     })
     if (isAdmin) {
       mainItems.push({
@@ -673,6 +681,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </CommandItem>
             <CommandItem value="nav-domain 域名管理" onSelect={() => handleGo("/domain")}>
               <Globe className="size-4 text-muted-foreground" /> 域名管理
+            </CommandItem>
+            <CommandItem value="nav-health 域名健康体检 DNS Health Check" onSelect={() => handleGo("/domain/health")}>
+              <HeartPulse className="size-4 text-muted-foreground" /> 域名健康度体检中心
             </CommandItem>
             <CommandItem value="nav-search 全局解析搜索" onSelect={() => handleGo("/record/search")}>
               <Search className="size-4 text-muted-foreground" /> 全局解析搜索

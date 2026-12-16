@@ -201,6 +201,26 @@ return [
                     return $args;
                 },
             ],
+            'health_check' => [
+                'desc' => '域名健康度体检（NS归属/悬空CNAME接管风险/SPF+DMARC+DKIM/SSL临期/域名到期）。传入 id 时实时体检单域，不传 id 时返回全站体检汇总报告',
+                'level' => 1,
+                'handler' => function ($args) {
+                    $id = isset($args['id']) ? intval($args['id']) : 0;
+                    if ($id > 0) {
+                        $drow = Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id')
+                            ->where('A.id', $id)->fieldRaw('A.*,B.type')->find();
+                        if (!$drow) throw new McpException('域名不存在');
+                        if (!checkPermission(0, $drow['name'])) throw new McpException('无权限');
+                        return ['code' => 0, 'data' => \app\lib\DomainHealthChecker::checkDomain($drow)];
+                    }
+                    $select = Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id');
+                    if (intval(request()->user['level'] ?? 0) === 1) {
+                        $select->where('A.is_hide', 0)->where('A.name', 'in', request()->user['permission'] ?? []);
+                    }
+                    $domains = $select->fieldRaw('A.*,B.type')->order('A.id', 'desc')->select()->toArray();
+                    return ['code' => 0, 'data' => \app\lib\DomainHealthChecker::getDashboardData($domains)];
+                },
+            ],
         ],
     ],
     [

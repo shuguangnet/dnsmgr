@@ -8,6 +8,7 @@ use think\facade\View;
 use think\facade\Cache;
 use app\lib\DbHelper;
 use app\lib\DnsHelper;
+use app\lib\DomainHealthChecker;
 use app\lib\RecordSnapshot;
 use app\service\ExpireNoticeService;
 use app\utils\DnsQueryUtils;
@@ -1995,5 +1996,60 @@ class Domain extends BaseController
                 'errors' => array_slice($errors, 0, 20),
             ],
         ];
+    }
+
+    /* ---------- 可视化域名健康度体检中心（DNS Health Check） ---------- */
+
+    private function queryVisibleDomainsForHealth(): array
+    {
+        $select = Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id');
+        if (request()->user['type'] == 'domain') {
+            $select->where('A.id', (int)request()->user['id']);
+        } elseif ((int)(request()->user['level'] ?? 0) === 1) {
+            $select->where('A.is_hide', 0)->where('A.name', 'in', request()->user['permission'] ?? []);
+        }
+        return $select->fieldRaw('A.*,B.type')->order('A.id', 'desc')->select()->toArray();
+    }
+
+    public function health()
+    {
+        if (!checkPermission(1) && request()->user['type'] !== 'domain') {
+            return $this->alert('error', '无权限');
+        }
+        $domains = $this->queryVisibleDomainsForHealth();
+        $data = DomainHealthChecker::getDashboardData($domains);
+        View::assign('healthData', $data);
+        return view('domain/health');
+    }
+
+    public function health_data()
+    {
+        if (!checkPermission(1) && request()->user['type'] !== 'domain') {
+            return json(['code' => -1, 'msg' => '无权限']);
+        }
+        $domains = $this->queryVisibleDomainsForHealth();
+        return json(['code' => 0, 'data' => DomainHealthChecker::getDashboardData($domains)]);
+    }
+
+    public function health_scan()
+    {
+        $id = input('post.id/d', 0);
+        if ($id <= 0) {
+            return json(['code' => -1, 'msg' => '域名 ID 不能为空']);
+        }
+        $drow = Db::name('domain')->alias('A')->join('account B', 'A.aid = B.id')
+            ->where('A.id', $id)->fieldRaw('A.*,B.type')->find();
+        if (!$drow) {
+            return json(['code' => -1, 'msg' => '域名不存在']);
+        }
+        if (!checkPermission(0, $drow['name'])) {
+            return json(['code' => -1, 'msg' => '无权限']);
+        }
+        try {
+            $report = DomainHealthChecker::checkDomain($drow);
+            return json(['code' => 0, 'msg' => '体检完成', 'data' => $report]);
+        } catch (\Throwable $e) {
+            return json(['code' => -1, 'msg' => '体检失败：' . $e->getMessage()]);
+        }
     }
 }

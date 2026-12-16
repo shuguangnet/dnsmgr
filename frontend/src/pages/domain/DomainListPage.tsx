@@ -7,6 +7,7 @@ import {
   Edit3,
   FolderKanban,
   Globe,
+  HeartPulse,
   History,
   Lock,
   MoreHorizontal,
@@ -418,6 +419,9 @@ export function DomainListPage() {
         description="统一管理多云平台域名资产、权威 NS 检测、快照与 MCP 写保护策略"
         actions={
           <>
+            <Button variant="outline" size="sm" onMouseEnter={() => prefetch("/domain/health")} onClick={() => navigate("/domain/health")}>
+              <HeartPulse className="size-3.5" /> 健康体检
+            </Button>
             <Button variant="outline" size="sm" onClick={() => navigate("/record/search")}>
               <Search className="size-3.5" /> 全局搜索
             </Button>

@@ -481,6 +481,7 @@ class SpaView implements TemplateHandlerInterface
             'index/setpwd' => 'src/pages/auth/SetPwdPage.tsx',
             'domain/domain' => 'src/pages/domain/DomainListPage.tsx',
             'domain/domain_add' => 'src/pages/domain/DomainAddPage.tsx',
+            'domain/health' => 'src/pages/domain/DomainHealthPage.tsx',
             'domain/record' => 'src/pages/domain/RecordPage.tsx',
             'domain/qingcloud' => 'src/pages/domain/RecordPage.tsx',
             'domain/snapshots' => 'src/pages/domain/RecordSnapshotsPage.tsx',

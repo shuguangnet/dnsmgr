@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Globe,
+  HeartPulse,
   KeyRound,
   Plug,
   RefreshCw,
@@ -244,6 +245,9 @@ export function DashboardPage() {
             <CardContent className="grid grid-cols-1 gap-2">
               <Button variant="outline" className="justify-start" onClick={() => navigate("/domain/add")}>
                 <Globe className="size-4 text-muted-foreground" /> 添加托管域名
+              </Button>
+              <Button variant="outline" className="justify-start" onClick={() => navigate("/domain/health")}>
+                <HeartPulse className="size-4 text-muted-foreground" /> 域名健康度体检中心
               </Button>
               <Button variant="outline" className="justify-start" onClick={() => navigate("/record/search")}>
                 <Search className="size-4 text-muted-foreground" /> 全局解析记录搜索
