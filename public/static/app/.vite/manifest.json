@@ -1,0 +1,26 @@
+{
+  "_vendor-VyjeYZKU.js": {
+    "file": "assets/vendor-VyjeYZKU.js",
+    "name": "vendor"
+  },
+  "_vendor-icons-csZTCFcQ.js": {
+    "file": "assets/vendor-icons-csZTCFcQ.js",
+    "name": "vendor-icons",
+    "imports": [
+      "_vendor-VyjeYZKU.js"
+    ]
+  },
+  "src/main.tsx": {
+    "file": "assets/main-7IAedbNB.js",
+    "name": "main",
+    "src": "src/main.tsx",
+    "isEntry": true,
+    "imports": [
+      "_vendor-VyjeYZKU.js",
+      "_vendor-icons-csZTCFcQ.js"
+    ],
+    "css": [
+      "assets/main-MbC401hU.css"
+    ]
+  }
+}

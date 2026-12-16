@@ -20,6 +20,14 @@ class ViewOutput
         View::assign('islogin', $request->islogin);
         View::assign('user', $request->user);
         View::assign('skin', getAdminSkin());
-        return $next($request);
+        $response = $next($request);
+        if ($request->header('X-SPA-Data') === '1') {
+            $content = $response->getContent();
+            if (is_string($content) && str_starts_with($content, '{"page":')) {
+                $response->contentType('application/json');
+                $response->header(['X-SPA-Response' => '1']);
+            }
+        }
+        return $response;
     }
 }
